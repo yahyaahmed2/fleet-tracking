@@ -1,11 +1,24 @@
 services:
   rabbitmq:
     image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
     ports:
       - "5672:5672"
-      - "15672:15672" # Management UI
+      - "15672:15672"
     networks:
       - fleet-net
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "rabbitmqctl authenticate_user \"$${RABBITMQ_DEFAULT_USER}\" \"$${RABBITMQ_DEFAULT_PASS}\" > /dev/null 2>&1"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   mongodb:
     image: mongo:7.0
@@ -15,6 +28,39 @@ services:
       - mongo_data:/data/db
     networks:
       - fleet-net
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  tracker-service:
+    build:
+      context: .
+      dockerfile: apps/tracker-service/Dockerfile
+    env_file:
+      - apps/tracker-service/.env
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+    networks:
+      - fleet-net
+    restart: unless-stopped
+
+  simulator:
+    build:
+      context: .
+      dockerfile: apps/simulator/Dockerfile
+    env_file:
+      - apps/simulator/.env
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - fleet-net
+    restart: unless-stopped
 
 volumes:
   mongo_data:

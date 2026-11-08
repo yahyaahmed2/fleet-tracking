@@ -113,10 +113,16 @@ Monorepo architecture managed with standard package tooling:
 
 Copy the example environment files for each service prior to running the stack:
 
-```bash
-cp apps/simulator/.env.example apps/simulator/.env
-cp apps/tracker-service/.env.example apps/tracker-service/.env
+```powershell
+Copy-Item apps\simulator\.env.example apps\simulator\.env
+Copy-Item apps\tracker-service\.env.example apps\tracker-service\.env
 ```
+
+These example URLs use Compose service names (`rabbitmq` and `mongodb`) and are
+intended for containers. For local Node.js development, use `localhost` in the
+URLs instead. The Compose broker account (`fleet` / `fleet-dev-password`) is
+for local development only; replace it before using the stack outside a
+development environment.
 
 ### Running with Docker Compose
 
@@ -126,14 +132,35 @@ To build and launch the database, message broker, simulator, and backend service
 docker compose up --build -d
 ```
 
-Verify service status:
+RabbitMQ must use the dedicated `fleet` account: its built-in `guest` account
+rejects connections from other containers. If you already started an older
+version of this stack, recreate the backend containers and broker so the
+updated credentials take effect:
+
+```bash
+docker compose up --build -d --force-recreate rabbitmq tracker-service simulator
+```
+
+The broker health check verifies that the configured account can authenticate
+before the simulator or tracker starts. The tracker also waits for MongoDB to
+be healthy.
+
+Verify service status and follow the backend logs:
 
 ```bash
 docker compose ps
+docker compose logs -f simulator tracker-service
 ```
 
-- **Tracker Service Health Check**: `http://localhost:3000/health`
-- **RabbitMQ Management Console**: `http://localhost:15672` (Default credentials: `guest` / `guest`)
+The simulator log should report a RabbitMQ connection, and the tracker log
+should report MongoDB and RabbitMQ connections followed by saved telemetry.
+Confirm messages are being stored:
+
+```bash
+docker compose exec mongodb mongosh fleet --quiet --eval "db.telemetries.countDocuments()"
+```
+
+- **RabbitMQ Management Console**: `http://localhost:15672` (Development credentials: `fleet` / `fleet-dev-password`)
 
 ---
 

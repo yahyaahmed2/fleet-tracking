@@ -1,7 +1,7 @@
 import amqp from 'amqplib';
 import { randomUUID } from 'crypto';
 
-const RABBITMQ_URL = 'amqp://localhost:5672';
+const RABBITMQ_URL = process.env.RABBITMQ_URL ?? 'amqp://localhost:5672';
 const QUEUE_NAME = 'telemetry_queue';
 
 // Define 5 simulated vehicles

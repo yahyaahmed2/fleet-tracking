@@ -2,8 +2,8 @@ import amqp from "amqplib";
 import mongoose from "mongoose";
 import { TelemetrySchema } from "@fleet/shared";
 
-const RABBITMQ_URL = "amqp://localhost:5672";
-const MONGO_URL = "mongodb://localhost:27017/fleet";
+const RABBITMQ_URL = process.env.RABBITMQ_URL ?? "amqp://localhost:5672";
+const MONGO_URL = process.env.MONGO_URL ?? "mongodb://localhost:27017/fleet";
 const QUEUE_NAME = "telemetry_queue";
 
 const TelemetryDocSchema = new mongoose.Schema(
