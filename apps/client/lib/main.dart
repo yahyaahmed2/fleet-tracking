@@ -1,122 +1,389 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:socket_io_client/socket_io_client.dart' as socket_io;
 
 void main() {
-  runApp(const MyApp());
+  runApp(const FleetMapApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class FleetMapApp extends StatelessWidget {
+  const FleetMapApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
+      title: 'Fleet Live',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF167D72),
+          surface: const Color(0xFFF7F8F5),
+        ),
+        useMaterial3: true,
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      home: const FleetMapPage(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class FleetMapPage extends StatefulWidget {
+  const FleetMapPage({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<FleetMapPage> createState() => _FleetMapPageState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _FleetMapPageState extends State<FleetMapPage> {
+  static const LatLng _cairo = LatLng(30.0444, 31.2357);
+  static const String _configuredSocketUrl = String.fromEnvironment(
+    'TRACKER_SOCKET_URL',
+  );
 
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+  final Map<String, _Telemetry> _vehicles = {};
+  socket_io.Socket? _socket;
+  GoogleMapController? _mapController;
+  String _connectionStatus = 'Connecting';
+  DateTime? _lastUpdate;
+  String? _selectedDeviceId;
+
+  String get _socketUrl {
+    if (_configuredSocketUrl.isNotEmpty) return _configuredSocketUrl;
+    return defaultTargetPlatform == TargetPlatform.android
+        ? 'http://10.0.2.2:3000'
+        : 'http://127.0.0.1:3000';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _connectToTracker();
+  }
+
+  void _connectToTracker() {
+    final socket = socket_io.io(_socketUrl, <String, dynamic>{
+      'transports': ['websocket'],
+      'autoConnect': false,
+      'reconnection': true,
     });
+    _socket = socket;
+    socket.onConnect((_) {
+      if (mounted) setState(() => _connectionStatus = 'Connected');
+    });
+    socket.onConnectError((_) {
+      if (mounted) setState(() => _connectionStatus = 'Connection error');
+    });
+    socket.onDisconnect((_) {
+      if (mounted) setState(() => _connectionStatus = 'Reconnecting');
+    });
+    socket.on('telemetry:update', _onTelemetry);
+    socket.connect();
+  }
+
+  void _onTelemetry(dynamic payload) {
+    if (payload is! Map) return;
+    final data = Map<String, dynamic>.from(payload);
+    final deviceId = data['deviceId'];
+    final lat = data['lat'];
+    final lng = data['lng'];
+    if (deviceId is! String || lat is! num || lng is! num) return;
+
+    final vehicle = _Telemetry(
+      deviceId: deviceId,
+      position: LatLng(lat.toDouble(), lng.toDouble()),
+      speed: (data['speed'] as num?)?.toDouble() ?? 0,
+      heading: (data['heading'] as num?)?.toDouble() ?? 0,
+      ignition: data['ignition'] as bool? ?? false,
+      battery: (data['battery'] as num?)?.toInt() ?? 0,
+    );
+    if (!mounted) return;
+    setState(() {
+      _vehicles[deviceId] = vehicle;
+      _lastUpdate = DateTime.now();
+    });
+  }
+
+  Set<Marker> get _markers => _vehicles.values.map((vehicle) {
+    return Marker(
+      markerId: MarkerId(vehicle.deviceId),
+      position: vehicle.position,
+      rotation: vehicle.heading,
+      icon: BitmapDescriptor.defaultMarkerWithHue(
+        vehicle.ignition
+            ? BitmapDescriptor.hueAzure
+            : BitmapDescriptor.hueOrange,
+      ),
+      infoWindow: InfoWindow(
+        title: vehicle.deviceId,
+        snippet: '${vehicle.speed.toStringAsFixed(0)} km/h',
+      ),
+      onTap: () => setState(() => _selectedDeviceId = vehicle.deviceId),
+    );
+  }).toSet();
+
+  List<_Telemetry> get _sortedVehicles {
+    final vehicles = _vehicles.values.toList()
+      ..sort((a, b) => a.deviceId.compareTo(b.deviceId));
+    return vehicles;
+  }
+
+  Future<void> _focusVehicle(_Telemetry vehicle) async {
+    setState(() => _selectedDeviceId = vehicle.deviceId);
+    await _mapController?.animateCamera(
+      CameraUpdate.newLatLngZoom(vehicle.position, 15),
+    );
+  }
+
+  @override
+  void dispose() {
+    _socket?.dispose();
+    _mapController?.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
     return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+      body: Stack(
+        children: [
+          GoogleMap(
+            initialCameraPosition: const CameraPosition(
+              target: _cairo,
+              zoom: 12.5,
             ),
-          ],
-        ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+            markers: _markers,
+            mapToolbarEnabled: false,
+            myLocationButtonEnabled: false,
+            onMapCreated: (controller) => _mapController = controller,
+          ),
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: _MapHeader(
+                connectionStatus: _connectionStatus,
+                vehicleCount: _vehicles.length,
+                socketUrl: _socketUrl,
+              ),
+            ),
+          ),
+          SafeArea(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: _FleetPanel(
+                vehicles: _sortedVehicles,
+                selectedDeviceId: _selectedDeviceId,
+                lastUpdate: _lastUpdate,
+                onVehicleTap: _focusVehicle,
+              ),
+            ),
+          ),
+        ],
       ),
     );
+  }
+}
+
+class _Telemetry {
+  const _Telemetry({
+    required this.deviceId,
+    required this.position,
+    required this.speed,
+    required this.heading,
+    required this.ignition,
+    required this.battery,
+  });
+
+  final String deviceId;
+  final LatLng position;
+  final double speed;
+  final double heading;
+  final bool ignition;
+  final int battery;
+}
+
+class _MapHeader extends StatelessWidget {
+  const _MapHeader({
+    required this.connectionStatus,
+    required this.vehicleCount,
+    required this.socketUrl,
+  });
+
+  final String connectionStatus;
+  final int vehicleCount;
+  final String socketUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final connected = connectionStatus == 'Connected';
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.96),
+        borderRadius: BorderRadius.circular(8),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x18000000),
+            blurRadius: 16,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.local_shipping_outlined, color: Color(0xFF167D72)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'FLEET LIVE',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.1,
+                  ),
+                ),
+                Text(
+                  '$vehicleCount ${vehicleCount == 1 ? 'vehicle' : 'vehicles'} on map',
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: const Color(0xFF66716E)),
+                ),
+              ],
+            ),
+          ),
+          Tooltip(
+            message: socketUrl,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.circle,
+                  size: 9,
+                  color: connected
+                      ? const Color(0xFF168A5B)
+                      : const Color(0xFFCC8533),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  connectionStatus,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FleetPanel extends StatelessWidget {
+  const _FleetPanel({
+    required this.vehicles,
+    required this.selectedDeviceId,
+    required this.lastUpdate,
+    required this.onVehicleTap,
+  });
+
+  final List<_Telemetry> vehicles;
+  final String? selectedDeviceId;
+  final DateTime? lastUpdate;
+  final ValueChanged<_Telemetry> onVehicleTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 190,
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF9FAF7).withValues(alpha: 0.97),
+        borderRadius: BorderRadius.circular(8),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x20000000),
+            blurRadius: 18,
+            offset: Offset(0, -3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Vehicles',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+              ),
+              Text(
+                lastUpdate == null
+                    ? 'Waiting for telemetry'
+                    : 'Updated ${_timeAgo(lastUpdate!)}',
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: const Color(0xFF66716E)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: vehicles.isEmpty
+                ? const Center(
+                    child: Text(
+                      'Connect the simulator to see live vehicles',
+                      style: TextStyle(color: Color(0xFF66716E)),
+                    ),
+                  )
+                : ListView.separated(
+                    itemCount: vehicles.length,
+                    separatorBuilder: (context, index) =>
+                        const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final vehicle = vehicles[index];
+                      final selected = vehicle.deviceId == selectedDeviceId;
+                      return Material(
+                        type: MaterialType.transparency,
+                        child: ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          selected: selected,
+                          selectedTileColor: const Color(0xFFE7F2EE),
+                          leading: Icon(
+                            Icons.local_shipping,
+                            color: vehicle.ignition
+                                ? const Color(0xFF167D72)
+                                : const Color(0xFFB9742D),
+                          ),
+                          title: Text(
+                            vehicle.deviceId,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            '${vehicle.speed.toStringAsFixed(0)} km/h | ${vehicle.battery}% battery',
+                          ),
+                          trailing: const Icon(Icons.chevron_right, size: 20),
+                          onTap: () => onVehicleTap(vehicle),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _timeAgo(DateTime time) {
+    final seconds = DateTime.now().difference(time).inSeconds;
+    if (seconds < 5) return 'just now';
+    if (seconds < 60) return '${seconds}s ago';
+    return '${seconds ~/ 60}m ago';
   }
 }

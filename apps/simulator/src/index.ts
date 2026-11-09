@@ -4,13 +4,14 @@ import { randomUUID } from 'crypto';
 const RABBITMQ_URL = process.env.RABBITMQ_URL ?? 'amqp://localhost:5672';
 const QUEUE_NAME = 'telemetry_queue';
 
-// Define 5 simulated vehicles
+// Define 5 simulated vehicles 30.028183, 31.224507 28.172017, 30.901492
+
 const devices = [
-  { id: 'TRK-0001', imei: '356938035643809', lat: 30.0444, lng: 31.2357, heading: 135 },
+  { id: 'TRK-0001', imei: '356938035643809', lat: 30.028183, lng: 31.224507, heading: 135 },
   { id: 'TRK-0002', imei: '356938035643810', lat: 30.0500, lng: 31.2400, heading: 90 },
   { id: 'TRK-0003', imei: '356938035643811', lat: 30.0350, lng: 31.2200, heading: 180 },
   { id: 'TRK-0004', imei: '356938035643812', lat: 30.0600, lng: 31.2500, heading: 45 },
-  { id: 'TRK-0005', imei: '356938035643813', lat: 30.0200, lng: 31.2100, heading: 270 }
+  { id: 'TRK-0005', imei: '356938035643813', lat: 28.172017, lng: 30.901492, heading: 270 }
 ];
 
 async function startSimulator() {
