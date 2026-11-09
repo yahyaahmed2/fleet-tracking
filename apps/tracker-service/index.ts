@@ -44,6 +44,15 @@ DeviceSchema.index({ lastPosition: "2dsphere" });
 const TelemetryModel = mongoose.model("Telemetry", TelemetryDocSchema);
 const DeviceModel = mongoose.model("Device", DeviceSchema);
 
+function isDuplicateMessageError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+
+  const mongoError = error as { code?: number; keyPattern?: Record<string, number> };
+  return mongoError.code === 11000 && mongoError.keyPattern?.messageId === 1;
+}
+
 async function startTracker() {
   try {
     await mongoose.connect(MONGO_URL);
@@ -99,6 +108,12 @@ async function startTracker() {
         console.log(`Saved telemetry and updated device state for ${telemetry.deviceId}`);
         channel.ack(msg);
       } catch (err) {
+        if (isDuplicateMessageError(err)) {
+          console.warn("Duplicate telemetry message; acknowledging it.");
+          channel.ack(msg);
+          return;
+        }
+
         console.error("Error processing message:", err);
         channel.nack(msg, false, true);
       }

@@ -120,9 +120,10 @@ Copy-Item apps\tracker-service\.env.example apps\tracker-service\.env
 
 These example URLs use Compose service names (`rabbitmq` and `mongodb`) and are
 intended for containers. For local Node.js development, use `localhost` in the
-URLs instead. The Compose broker account (`fleet` / `fleet-dev-password`) is
-for local development only; replace it before using the stack outside a
-development environment.
+URLs instead. This local Compose setup uses RabbitMQ's `guest` / `guest`
+account and disables its loopback-only restriction so containers can connect.
+This is for isolated local development only; do not expose this broker outside
+your development machine or network.
 
 ### Running with Docker Compose
 
@@ -132,10 +133,8 @@ To build and launch the database, message broker, simulator, and backend service
 docker compose up --build -d
 ```
 
-RabbitMQ must use the dedicated `fleet` account: its built-in `guest` account
-rejects connections from other containers. If you already started an older
-version of this stack, recreate the backend containers and broker so the
-updated credentials take effect:
+If the stack was already running, recreate the containers so the guest access
+configuration and application URLs take effect:
 
 ```bash
 docker compose up --build -d --force-recreate rabbitmq tracker-service simulator
@@ -160,7 +159,7 @@ Confirm messages are being stored:
 docker compose exec mongodb mongosh fleet --quiet --eval "db.telemetries.countDocuments()"
 ```
 
-- **RabbitMQ Management Console**: `http://localhost:15672` (Development credentials: `fleet` / `fleet-dev-password`)
+- **RabbitMQ Management Console**: `http://localhost:15672` (Development credentials: `guest` / `guest`)
 
 ---
 
