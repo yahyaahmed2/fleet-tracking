@@ -126,10 +126,16 @@ async function startSimulator() {
     console.log('Real road routes loaded! Publishing telemetry every 2s...');
     await connectRabbitMQ();
 
-    setInterval(() => {
+    let publishing = false;
+    setInterval(async () => {
+      // Keep a single batch in flight so slow confirms cannot pile up unbounded
+      // telemetry batches in memory.
+      if (publishing) return;
       const activeChannel = channel;
       if (!activeChannel) return;
+      publishing = true;
 
+      try {
       devices.forEach((device) => {
         const route = device.route;
         
@@ -167,11 +173,17 @@ async function startSimulator() {
           QUEUE_NAME,
           Buffer.from(JSON.stringify(payload)),
           { persistent: true },
-          (err) => {
-            if (err) console.error('Message rejected:', err);
-          }
         );
       });
+      // A confirm channel acknowledges the batch only once RabbitMQ has
+      // accepted every publish. Failed batches are logged; the next tick
+      // continues with newly generated telemetry after reconnecting.
+      await activeChannel.waitForConfirms();
+      } catch (error) {
+        console.error('Telemetry batch was not confirmed:', error);
+      } finally {
+        publishing = false;
+      }
     }, 2000);
   } catch (error) {
     console.error('Failed to start simulator:', error);
