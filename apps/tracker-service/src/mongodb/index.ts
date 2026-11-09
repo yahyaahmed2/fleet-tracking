@@ -41,6 +41,22 @@ DeviceSchema.index({ lastPosition: "2dsphere" });
 const TelemetryModel = mongoose.model("Telemetry", TelemetryDocSchema);
 const DeviceModel = mongoose.model("Device", DeviceSchema);
 
+export interface TelemetryHistoryFilter {
+  deviceId: string;
+  recordedAt: { $gte: string; $lte: string };
+}
+
+export function buildTelemetryHistoryFilter(
+  deviceId: string,
+  from: Date,
+  to: Date
+): TelemetryHistoryFilter {
+  return {
+    deviceId,
+    recordedAt: { $gte: from.toISOString(), $lte: to.toISOString() }
+  };
+}
+
 export function isMongoConnected(): boolean {
   return mongoose.connection.readyState === 1;
 }
@@ -85,4 +101,18 @@ export async function saveTelemetry(telemetry: ReturnType<typeof TelemetrySchema
   );
 
   console.log(`Saved telemetry and updated device state for ${telemetry.deviceId}`);
+}
+
+export async function getTelemetryHistory(
+  deviceId: string,
+  from: Date,
+  to: Date,
+  skip: number,
+  limit: number
+) {
+  return TelemetryModel.find(buildTelemetryHistoryFilter(deviceId, from, to))
+    .sort({ recordedAt: 1, _id: 1 })
+    .skip(skip)
+    .limit(limit)
+    .lean();
 }

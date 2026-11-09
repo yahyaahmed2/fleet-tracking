@@ -3,10 +3,12 @@ import express from "express";
 import { isMongoConnected, connectMongo } from "./mongodb/index.js";
 import { isRabbitConnected, startRabbitConsumer } from "./rabbitmq/index.js";
 import { initializeSocketServer } from "./sockets/index.js";
+import { historyRouter } from "./routes/history.js";
 
 const PORT = Number(process.env.PORT ?? 3000);
 
 const app = express();
+app.use("/api", historyRouter);
 app.get("/health", (_request, response) => {
   const mongoConnected = isMongoConnected();
   const rabbitConnected = isRabbitConnected();
