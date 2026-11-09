@@ -63,6 +63,43 @@ function calculateHeading(lat1: number, lon1: number, lat2: number, lon2: number
   return Math.round(brng);
 }
 
+function createTelemetryBatch(devices: SimulatedDevice[]): Buffer[] {
+  return devices.map((device) => {
+    const route = device.route;
+
+    device.currentIndex += device.direction;
+    if (device.currentIndex >= route.length) {
+      device.direction = -1;
+      device.currentIndex = route.length - 2;
+    } else if (device.currentIndex < 0) {
+      device.direction = 1;
+      device.currentIndex = 1;
+    }
+
+    const previousPoint = route[device.currentIndex - device.direction];
+    const currentPoint = route[device.currentIndex];
+    const payload = {
+      messageId: randomUUID(),
+      deviceId: device.id,
+      imei: device.imei,
+      recordedAt: new Date().toISOString(),
+      lat: Number(currentPoint.lat.toFixed(5)),
+      lng: Number(currentPoint.lng.toFixed(5)),
+      speed: device.speed + Math.floor(Math.random() * 5),
+      heading: calculateHeading(
+        previousPoint.lat,
+        previousPoint.lng,
+        currentPoint.lat,
+        currentPoint.lng,
+      ),
+      ignition: true,
+      battery: device.battery,
+    };
+
+    return Buffer.from(JSON.stringify(payload));
+  });
+}
+
 let channel: amqp.ConfirmChannel | null = null;
 let reconnectTimer: NodeJS.Timeout | undefined;
 
@@ -127,6 +164,7 @@ async function startSimulator() {
     await connectRabbitMQ();
 
     let publishing = false;
+    let pendingBatch: Buffer[] | undefined;
     setInterval(async () => {
       // Keep a single batch in flight so slow confirms cannot pile up unbounded
       // telemetry batches in memory.
@@ -136,51 +174,15 @@ async function startSimulator() {
       publishing = true;
 
       try {
-      devices.forEach((device) => {
-        const route = device.route;
-        
-        // Advance along the road coordinates array
-        device.currentIndex += device.direction;
-
-        // When reaching the end of the road route, reverse direction (Trip A -> B, then B -> A)
-        if (device.currentIndex >= route.length) {
-          device.direction = -1;
-          device.currentIndex = route.length - 2;
-        } else if (device.currentIndex < 0) {
-          device.direction = 1;
-          device.currentIndex = 1;
+        pendingBatch ??= createTelemetryBatch(devices);
+        for (const message of pendingBatch) {
+          activeChannel.sendToQueue(QUEUE_NAME, message, { persistent: true });
         }
 
-        const prevPoint = route[device.currentIndex - device.direction];
-        const currentPoint = route[device.currentIndex];
-
-        const heading = calculateHeading(prevPoint.lat, prevPoint.lng, currentPoint.lat, currentPoint.lng);
-
-        const payload = {
-          messageId: randomUUID(),
-          deviceId: device.id,
-          imei: device.imei,
-          recordedAt: new Date().toISOString(),
-          lat: Number(currentPoint.lat.toFixed(5)),
-          lng: Number(currentPoint.lng.toFixed(5)),
-          speed: device.speed + Math.floor(Math.random() * 5),
-          heading: heading,
-          ignition: true,
-          battery: device.battery,
-        };
-
-        activeChannel.sendToQueue(
-          QUEUE_NAME,
-          Buffer.from(JSON.stringify(payload)),
-          { persistent: true },
-        );
-      });
-      // A confirm channel acknowledges the batch only once RabbitMQ has
-      // accepted every publish. Failed batches are logged; the next tick
-      // continues with newly generated telemetry after reconnecting.
-      await activeChannel.waitForConfirms();
+        await activeChannel.waitForConfirms();
+        pendingBatch = undefined;
       } catch (error) {
-        console.error('Telemetry batch was not confirmed:', error);
+        console.error('Telemetry batch was not confirmed; it will be retried:', error);
       } finally {
         publishing = false;
       }
