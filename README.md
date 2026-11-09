@@ -203,12 +203,17 @@ docker compose exec mongodb mongosh fleet --quiet --eval "db.telemetries.countDo
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/health` | Service health status and database connectivity |
+| `GET` | `/health` | Readiness status for MongoDB and RabbitMQ connectivity |
 | `GET` | `/api/devices` | Returns a list of all devices with their last recorded positions |
 | `GET` | `/api/devices/:id/history` | Fetches historical track points (Query params: `from`, `to`, `page`, `limit`) |
 | `GET` | `/api/geofences` | Lists all defined geofence zones |
 | `POST` | `/api/geofences` | Creates a circular or polygonal geofence zone |
 | `GET` | `/api/geofences/events` | Retrieves enter/leave alert log history |
+
+Invalid JSON and schema-invalid telemetry is preserved in the durable
+`telemetry_dead_letter_queue`. The original queue message is acknowledged only
+after RabbitMQ confirms the DLQ publish; the reason is recorded in the
+`x-dead-letter-reason` message header.
 
 ### Socket.IO Events
 

@@ -41,6 +41,8 @@ services:
       dockerfile: apps/tracker-service/Dockerfile
     env_file:
       - apps/tracker-service/.env
+    ports:
+      - "3000:3000"
     depends_on:
       rabbitmq:
         condition: service_healthy
