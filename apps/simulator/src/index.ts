@@ -63,11 +63,45 @@ function calculateHeading(lat1: number, lon1: number, lat2: number, lon2: number
   return Math.round(brng);
 }
 
-async function startSimulator() {
+let channel: amqp.ConfirmChannel | null = null;
+let reconnectTimer: NodeJS.Timeout | undefined;
+
+function scheduleRabbitMQReconnect() {
+  if (reconnectTimer) return;
+
+  console.log('Reconnecting to RabbitMQ in 5s...');
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = undefined;
+    void connectRabbitMQ();
+  }, 5000);
+}
+
+async function connectRabbitMQ() {
   try {
     const connection = await amqp.connect(RABBITMQ_URL);
-    const channel = await connection.createConfirmChannel();
-    await channel.assertQueue(QUEUE_NAME, { durable: true });
+    const newChannel = await connection.createConfirmChannel();
+    await newChannel.assertQueue(QUEUE_NAME, { durable: true });
+    channel = newChannel;
+
+    const handleClose = () => {
+      if (channel !== newChannel) return;
+
+      channel = null;
+      scheduleRabbitMQReconnect();
+    };
+
+    connection.on('close', handleClose);
+    newChannel.on('close', handleClose);
+    connection.on('error', (error) => console.error('RabbitMQ connection error:', error));
+    console.log('Connected to RabbitMQ');
+  } catch (error) {
+    console.error('Failed to connect to RabbitMQ:', error);
+    scheduleRabbitMQReconnect();
+  }
+}
+
+async function startSimulator() {
+  try {
 
     console.log('Fetching real road routes from OSRM...');
 
@@ -90,8 +124,12 @@ async function startSimulator() {
     );
 
     console.log('Real road routes loaded! Publishing telemetry every 2s...');
+    await connectRabbitMQ();
 
     setInterval(() => {
+      const activeChannel = channel;
+      if (!activeChannel) return;
+
       devices.forEach((device) => {
         const route = device.route;
         
@@ -125,7 +163,7 @@ async function startSimulator() {
           battery: device.battery,
         };
 
-        channel.sendToQueue(
+        activeChannel.sendToQueue(
           QUEUE_NAME,
           Buffer.from(JSON.stringify(payload)),
           { persistent: true },
@@ -136,8 +174,7 @@ async function startSimulator() {
       });
     }, 2000);
   } catch (error) {
-    console.error('Failed to connect to RabbitMQ, retrying in 5s...', error);
-    setTimeout(startSimulator, 5000);
+    console.error('Failed to start simulator:', error);
   }
 }
 
