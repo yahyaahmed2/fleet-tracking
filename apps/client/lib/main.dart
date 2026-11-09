@@ -107,15 +107,11 @@ class _FleetMapPageState extends State<FleetMapPage> {
     return Marker(
       markerId: MarkerId(vehicle.deviceId),
       position: vehicle.position,
-      rotation: vehicle.heading,
-      icon: BitmapDescriptor.defaultMarkerWithHue(
-        vehicle.ignition
-            ? BitmapDescriptor.hueAzure
-            : BitmapDescriptor.hueOrange,
-      ),
+      icon: BitmapDescriptor.defaultMarker,
       infoWindow: InfoWindow(
         title: vehicle.deviceId,
-        snippet: '${vehicle.speed.toStringAsFixed(0)} km/h',
+        snippet:
+            '${vehicle.speed.toStringAsFixed(0)} km/h | Heading: ${vehicle.heading.toInt()}°',
       ),
       onTap: () => setState(() => _selectedDeviceId = vehicle.deviceId),
     );
