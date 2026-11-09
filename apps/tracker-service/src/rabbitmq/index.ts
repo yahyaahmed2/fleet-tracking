@@ -2,6 +2,7 @@ import amqp from "amqplib";
 import type { ConfirmChannel, ConsumeMessage } from "amqplib";
 import { TelemetrySchema } from "@fleet/shared";
 import { isDuplicateMessageError, saveTelemetry } from "../mongodb/index.js";
+import { broadcastTelemetryUpdate } from "../sockets/index.js";
 
 const RABBITMQ_URL = process.env.RABBITMQ_URL ?? "amqp://localhost:5672";
 const QUEUE_NAME = "telemetry_queue";
@@ -90,6 +91,7 @@ export async function startRabbitConsumer(): Promise<void> {
       }
 
       await saveTelemetry(validationResult.data);
+      broadcastTelemetryUpdate(validationResult.data);
       channel.ack(msg);
     } catch (error) {
       if (isDuplicateMessageError(error)) {

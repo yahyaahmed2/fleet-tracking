@@ -1,6 +1,8 @@
+import { createServer } from "node:http";
 import express from "express";
 import { isMongoConnected, connectMongo } from "./mongodb/index.js";
 import { isRabbitConnected, startRabbitConsumer } from "./rabbitmq/index.js";
+import { initializeSocketServer } from "./sockets/index.js";
 
 const PORT = Number(process.env.PORT ?? 3000);
 
@@ -17,7 +19,10 @@ app.get("/health", (_request, response) => {
   });
 });
 
-app.listen(PORT, "0.0.0.0", () => {
+const server = createServer(app);
+initializeSocketServer(server);
+
+server.listen(PORT, "0.0.0.0", () => {
   console.log(`Health endpoint listening on port ${PORT}`);
 });
 
