@@ -12,12 +12,18 @@ interface Waypoint {
 interface SimulatedDevice {
   id: string;
   imei: string;
-  start: Waypoint;
-  end: Waypoint;
   route: Waypoint[];
-  currentIndex: number;
+  routeIndex: number;
+  distanceIntoSegment: number;
   direction: number; // 1 for forward, -1 for return trip
+  cruiseSpeed: number;
+  targetSpeed: number;
   speed: number;
+  nextSpeedChangeAt: number;
+  stopUntil: number;
+  nextStopAt: number;
+  stopIgnitionOff: boolean;
+  ignition: boolean;
   battery: number;
 }
 
@@ -63,37 +69,121 @@ function calculateHeading(lat1: number, lon1: number, lat2: number, lon2: number
   return Math.round(brng);
 }
 
-function createTelemetryBatch(devices: SimulatedDevice[]): Buffer[] {
-  return devices.map((device) => {
-    const route = device.route;
+function calculateDistanceMeters(start: Waypoint, end: Waypoint): number {
+  const radians = (degrees: number) => degrees * (Math.PI / 180);
+  const lat1 = radians(start.lat);
+  const lat2 = radians(end.lat);
+  const latDistance = lat2 - lat1;
+  const lngDistance = radians(end.lng - start.lng);
+  const haversine =
+    Math.sin(latDistance / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(lngDistance / 2) ** 2;
 
-    device.currentIndex += device.direction;
-    if (device.currentIndex >= route.length) {
-      device.direction = -1;
-      device.currentIndex = route.length - 2;
-    } else if (device.currentIndex < 0) {
-      device.direction = 1;
-      device.currentIndex = 1;
+  return 6_371_000 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+}
+
+function advanceAlongRoute(device: SimulatedDevice, distanceMeters: number) {
+  while (distanceMeters > 0 && device.route.length > 1) {
+    let nextIndex = device.routeIndex + device.direction;
+    if (nextIndex < 0 || nextIndex >= device.route.length) {
+      device.direction *= -1;
+      nextIndex = device.routeIndex + device.direction;
     }
 
-    const previousPoint = route[device.currentIndex - device.direction];
-    const currentPoint = route[device.currentIndex];
+    const segmentLength = calculateDistanceMeters(
+      device.route[device.routeIndex],
+      device.route[nextIndex],
+    );
+
+    if (segmentLength === 0) {
+      device.routeIndex = nextIndex;
+    } else {
+      const remainingDistance = segmentLength - device.distanceIntoSegment;
+      if (distanceMeters < remainingDistance) {
+        device.distanceIntoSegment += distanceMeters;
+        return;
+      }
+
+      distanceMeters -= remainingDistance;
+      device.routeIndex = nextIndex;
+      device.distanceIntoSegment = 0;
+    }
+
+    if (device.routeIndex === device.route.length - 1 || device.routeIndex === 0) {
+      device.direction *= -1;
+    }
+  }
+}
+
+function getRoutePosition(device: SimulatedDevice) {
+  const start = device.route[device.routeIndex];
+  const end = device.route[device.routeIndex + device.direction];
+  const segmentLength = calculateDistanceMeters(start, end);
+  const progress = segmentLength === 0 ? 0 : device.distanceIntoSegment / segmentLength;
+
+  return {
+    lat: start.lat + (end.lat - start.lat) * progress,
+    lng: start.lng + (end.lng - start.lng) * progress,
+    heading: calculateHeading(start.lat, start.lng, end.lat, end.lng),
+  };
+}
+
+function updateDevice(device: SimulatedDevice, now: number, elapsedSeconds: number) {
+  if (now >= device.nextStopAt && now >= device.stopUntil) {
+    const stopDurationSeconds = 8 + Math.random() * 10;
+    device.stopUntil = now + stopDurationSeconds * 1000;
+    device.stopIgnitionOff = stopDurationSeconds >= 12 && Math.random() < 0.6;
+    device.nextStopAt = device.stopUntil + (25 + Math.random() * 65) * 1000;
+  }
+
+  if (now >= device.nextSpeedChangeAt) {
+    device.targetSpeed = Math.min(
+      device.cruiseSpeed * 1.15,
+      Math.max(device.cruiseSpeed * 0.75, device.cruiseSpeed + (Math.random() * 12 - 6)),
+    );
+    device.nextSpeedChangeAt = now + (10 + Math.random() * 15) * 1000;
+  }
+
+  const stopped = now < device.stopUntil;
+  const targetSpeed = stopped ? 0 : device.targetSpeed;
+  const previousSpeed = device.speed;
+  const speedChangeRate = targetSpeed > previousSpeed ? 3.5 : 7;
+  const maxSpeedChange = speedChangeRate * elapsedSeconds;
+  const speedDifference = targetSpeed - previousSpeed;
+  device.speed = previousSpeed + Math.sign(speedDifference) * Math.min(
+    Math.abs(speedDifference),
+    maxSpeedChange,
+  );
+  device.ignition = !(stopped && device.stopIgnitionOff && device.speed <= 1);
+
+  const distanceMeters = ((previousSpeed + device.speed) / 2) * elapsedSeconds / 3.6;
+  advanceAlongRoute(device, distanceMeters);
+
+  const batteryDrain =
+    elapsedSeconds * (device.ignition ? 0.00008 : 0.00002) +
+    (distanceMeters / 1000) * 0.004;
+  device.battery = Math.max(0, device.battery - batteryDrain);
+}
+
+function createTelemetryBatch(
+  devices: SimulatedDevice[],
+  now: number,
+  elapsedSeconds: number,
+): Buffer[] {
+  return devices.map((device) => {
+    updateDevice(device, now, elapsedSeconds);
+    const position = getRoutePosition(device);
     const payload = {
       messageId: randomUUID(),
       deviceId: device.id,
       imei: device.imei,
-      recordedAt: new Date().toISOString(),
-      lat: Number(currentPoint.lat.toFixed(5)),
-      lng: Number(currentPoint.lng.toFixed(5)),
-      speed: device.speed + Math.floor(Math.random() * 5),
-      heading: calculateHeading(
-        previousPoint.lat,
-        previousPoint.lng,
-        currentPoint.lat,
-        currentPoint.lng,
-      ),
-      ignition: true,
-      battery: device.battery,
+      recordedAt: new Date(now).toISOString(),
+      lat: Number(position.lat.toFixed(5)),
+      lng: Number(position.lng.toFixed(5)),
+      speed: Number(device.speed.toFixed(1)),
+      heading: position.heading,
+      ignition: device.ignition,
+      battery: Number(device.battery.toFixed(1)),
     };
 
     return Buffer.from(JSON.stringify(payload));
@@ -146,15 +236,22 @@ async function startSimulator() {
     const devices: SimulatedDevice[] = await Promise.all(
       deviceConfigs.map(async (config) => {
         const forwardRoute = await fetchRoadRoute(config.start, config.end);
+        const now = Date.now();
         return {
           id: config.id,
           imei: config.imei,
-          start: config.start,
-          end: config.end,
           route: forwardRoute,
-          currentIndex: 0,
+          routeIndex: 0,
+          distanceIntoSegment: 0,
           direction: 1, // 1 = A to B, -1 = B to A
-          speed: config.speed,
+          cruiseSpeed: config.speed,
+          targetSpeed: config.speed,
+          speed: 0,
+          nextSpeedChangeAt: now + (10 + Math.random() * 15) * 1000,
+          stopUntil: 0,
+          nextStopAt: now + (20 + Math.random() * 40) * 1000,
+          stopIgnitionOff: false,
+          ignition: true,
           battery: config.battery,
         };
       })
@@ -165,6 +262,7 @@ async function startSimulator() {
 
     let publishing = false;
     let pendingBatch: Buffer[] | undefined;
+    let lastSimulationUpdate = Date.now();
     setInterval(async () => {
       // Keep a single batch in flight so slow confirms cannot pile up unbounded
       // telemetry batches in memory.
@@ -174,7 +272,13 @@ async function startSimulator() {
       publishing = true;
 
       try {
-        pendingBatch ??= createTelemetryBatch(devices);
+        if (!pendingBatch) {
+          const now = Date.now();
+          const elapsedSeconds = (now - lastSimulationUpdate) / 1000;
+          pendingBatch = createTelemetryBatch(devices, now, elapsedSeconds);
+          lastSimulationUpdate = now;
+        }
+
         for (const message of pendingBatch) {
           activeChannel.sendToQueue(QUEUE_NAME, message, { persistent: true });
         }
