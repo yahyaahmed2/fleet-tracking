@@ -44,11 +44,20 @@ Monorepo architecture managed with standard package tooling:
 ```text
 .
 ├── apps/
-│   ├── simulator/        # Multi-device GPS route simulation service
-│   ├── tracker-service/  # Ingestion, geofencing logic, HTTP & WebSocket API
+│   ├── simulator/
+│   │   └── src/index.ts
+│   ├── tracker-service/
+│   │   └── src/
+│   │       ├── index.ts
+│   │       ├── rabbitmq/
+│   │       ├── mongodb/
+│   │       ├── services/
+│   │       ├── routes/
+│   │       └── sockets/
 │   └── client/           # Flutter application (Web & Mobile)
 ├── packages/
-│   └── shared/           # Common types, geospatial utils, and Zod schemas
+│   └── shared/
+│       └── src/telemetry.ts
 ├── docker-compose.yml    # Infrastructure orchestration (RabbitMQ, MongoDB, Backends)
 └── README.md
 ```
