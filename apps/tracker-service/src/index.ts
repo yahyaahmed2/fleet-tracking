@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import express from "express";
+import cors from "cors";
 import { isMongoConnected, connectMongo } from "./mongodb/index.js";
 import { isRabbitConnected, startRabbitConsumer } from "./rabbitmq/index.js";
 import { initializeSocketServer } from "./sockets/index.js";
@@ -8,6 +9,7 @@ import { apiRouter } from "./routes/index.js";
 const PORT = Number(process.env.PORT ?? 3000);
 
 const app = express();
+app.use(cors({ origin: process.env.API_CORS_ORIGIN ?? "*" }));
 app.use("/api", apiRouter);
 app.get("/health", (_request, response) => {
   const mongoConnected = isMongoConnected();

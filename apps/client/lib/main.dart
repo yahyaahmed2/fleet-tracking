@@ -3,6 +3,17 @@ import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:socket_io_client/socket_io_client.dart' as socket_io;
 
+import 'tracker_api.dart';
+
+const String _configuredApiUrl = String.fromEnvironment('TRACKER_API_URL');
+
+String get _trackerApiUrl {
+  if (_configuredApiUrl.isNotEmpty) return _configuredApiUrl;
+  return defaultTargetPlatform == TargetPlatform.android
+      ? 'http://10.0.2.2:3000'
+      : 'http://127.0.0.1:3000';
+}
+
 void main() {
   runApp(const FleetMapApp());
 }
@@ -28,7 +39,10 @@ class FleetMapApp extends StatelessWidget {
 }
 
 class FleetMapPage extends StatefulWidget {
-  const FleetMapPage({super.key});
+  const FleetMapPage({super.key, this.api, this.enableSocket = true});
+
+  final TrackerApi? api;
+  final bool enableSocket;
 
   @override
   State<FleetMapPage> createState() => _FleetMapPageState();
@@ -41,23 +55,62 @@ class _FleetMapPageState extends State<FleetMapPage> {
   );
 
   final Map<String, _Telemetry> _vehicles = {};
+  late final TrackerApi _api;
   socket_io.Socket? _socket;
   GoogleMapController? _mapController;
   String _connectionStatus = 'Connecting';
   DateTime? _lastUpdate;
   String? _selectedDeviceId;
+  bool _isLoadingDevices = true;
+  String? _deviceLoadError;
 
   String get _socketUrl {
     if (_configuredSocketUrl.isNotEmpty) return _configuredSocketUrl;
-    return defaultTargetPlatform == TargetPlatform.android
-        ? 'http://10.0.2.2:3000'
-        : 'http://127.0.0.1:3000';
+    return _trackerApiUrl;
   }
 
   @override
   void initState() {
     super.initState();
-    _connectToTracker();
+    _api = widget.api ?? DioTrackerApi(baseUrl: _trackerApiUrl);
+    if (widget.enableSocket) _connectToTracker();
+    _loadDevices(initial: true);
+  }
+
+  Future<void> _loadDevices({bool initial = false}) async {
+    if (!initial) {
+      setState(() {
+        _isLoadingDevices = true;
+        _deviceLoadError = null;
+      });
+    }
+
+    try {
+      final devices = await _api.fetchDevices();
+      if (!mounted) return;
+      setState(() {
+        for (final device in devices) {
+          _vehicles.putIfAbsent(
+            device.id,
+            () => _Telemetry(
+              deviceId: device.id,
+              name: device.name,
+              position: LatLng(device.latitude, device.longitude),
+              lastSeenAt: device.lastSeenAt,
+            ),
+          );
+        }
+        _isLoadingDevices = false;
+        _deviceLoadError = null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoadingDevices = false;
+        _deviceLoadError =
+            'Unable to load devices. Check the tracker service and retry.';
+      });
+    }
   }
 
   void _connectToTracker() {
@@ -90,11 +143,13 @@ class _FleetMapPageState extends State<FleetMapPage> {
 
     final vehicle = _Telemetry(
       deviceId: deviceId,
+      name: _vehicles[deviceId]?.name,
       position: LatLng(lat.toDouble(), lng.toDouble()),
       speed: (data['speed'] as num?)?.toDouble() ?? 0,
       heading: (data['heading'] as num?)?.toDouble() ?? 0,
       ignition: data['ignition'] as bool? ?? false,
       battery: (data['battery'] as num?)?.toInt() ?? 0,
+      lastSeenAt: DateTime.tryParse(data['recordedAt'] as String? ?? ''),
     );
     if (!mounted) return;
     setState(() {
@@ -109,9 +164,10 @@ class _FleetMapPageState extends State<FleetMapPage> {
       position: vehicle.position,
       icon: BitmapDescriptor.defaultMarker,
       infoWindow: InfoWindow(
-        title: vehicle.deviceId,
-        snippet:
-            '${vehicle.speed.toStringAsFixed(0)} km/h | Heading: ${vehicle.heading.toInt()}°',
+        title: vehicle.name ?? vehicle.deviceId,
+        snippet: vehicle.speed == null
+            ? vehicle.deviceId
+            : '${vehicle.speed!.toStringAsFixed(0)} km/h | Heading: ${vehicle.heading!.toInt()}°',
       ),
       onTap: () => setState(() => _selectedDeviceId = vehicle.deviceId),
     );
@@ -159,6 +215,8 @@ class _FleetMapPageState extends State<FleetMapPage> {
                 connectionStatus: _connectionStatus,
                 vehicleCount: _vehicles.length,
                 socketUrl: _socketUrl,
+                isLoadingDevices: _isLoadingDevices,
+                deviceLoadError: _deviceLoadError,
               ),
             ),
           ),
@@ -169,6 +227,9 @@ class _FleetMapPageState extends State<FleetMapPage> {
                 vehicles: _sortedVehicles,
                 selectedDeviceId: _selectedDeviceId,
                 lastUpdate: _lastUpdate,
+                isLoadingDevices: _isLoadingDevices,
+                deviceLoadError: _deviceLoadError,
+                onRetry: _loadDevices,
                 onVehicleTap: _focusVehicle,
               ),
             ),
@@ -183,18 +244,22 @@ class _Telemetry {
   const _Telemetry({
     required this.deviceId,
     required this.position,
-    required this.speed,
-    required this.heading,
-    required this.ignition,
-    required this.battery,
+    this.name,
+    this.speed,
+    this.heading,
+    this.ignition,
+    this.battery,
+    this.lastSeenAt,
   });
 
   final String deviceId;
+  final String? name;
   final LatLng position;
-  final double speed;
-  final double heading;
-  final bool ignition;
-  final int battery;
+  final double? speed;
+  final double? heading;
+  final bool? ignition;
+  final int? battery;
+  final DateTime? lastSeenAt;
 }
 
 class _MapHeader extends StatelessWidget {
@@ -202,11 +267,15 @@ class _MapHeader extends StatelessWidget {
     required this.connectionStatus,
     required this.vehicleCount,
     required this.socketUrl,
+    required this.isLoadingDevices,
+    required this.deviceLoadError,
   });
 
   final String connectionStatus;
   final int vehicleCount;
   final String socketUrl;
+  final bool isLoadingDevices;
+  final String? deviceLoadError;
 
   @override
   Widget build(BuildContext context) {
@@ -242,7 +311,11 @@ class _MapHeader extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '$vehicleCount ${vehicleCount == 1 ? 'vehicle' : 'vehicles'} on map',
+                  isLoadingDevices
+                      ? 'Loading devices...'
+                      : deviceLoadError != null && vehicleCount == 0
+                      ? 'Device list unavailable'
+                      : '$vehicleCount ${vehicleCount == 1 ? 'vehicle' : 'vehicles'} on map',
                   style: Theme.of(context).textTheme.bodySmall
                       ?.copyWith(color: const Color(0xFF66716E)),
                 ),
@@ -283,12 +356,18 @@ class _FleetPanel extends StatelessWidget {
     required this.vehicles,
     required this.selectedDeviceId,
     required this.lastUpdate,
+    required this.isLoadingDevices,
+    required this.deviceLoadError,
+    required this.onRetry,
     required this.onVehicleTap,
   });
 
   final List<_Telemetry> vehicles;
   final String? selectedDeviceId;
   final DateTime? lastUpdate;
+  final bool isLoadingDevices;
+  final String? deviceLoadError;
+  final VoidCallback onRetry;
   final ValueChanged<_Telemetry> onVehicleTap;
 
   @override
@@ -320,7 +399,9 @@ class _FleetPanel extends StatelessWidget {
                 ),
               ),
               Text(
-                lastUpdate == null
+                isLoadingDevices
+                    ? 'Loading devices...'
+                    : lastUpdate == null
                     ? 'Waiting for telemetry'
                     : 'Updated ${_timeAgo(lastUpdate!)}',
                 style: Theme.of(context).textTheme.bodySmall
@@ -329,54 +410,105 @@ class _FleetPanel extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Expanded(
-            child: vehicles.isEmpty
-                ? const Center(
-                    child: Text(
-                      'Connect the simulator to see live vehicles',
-                      style: TextStyle(color: Color(0xFF66716E)),
-                    ),
-                  )
-                : ListView.separated(
-                    itemCount: vehicles.length,
-                    separatorBuilder: (context, index) =>
-                        const Divider(height: 1),
-                    itemBuilder: (context, index) {
-                      final vehicle = vehicles[index];
-                      final selected = vehicle.deviceId == selectedDeviceId;
-                      return Material(
-                        type: MaterialType.transparency,
-                        child: ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          selected: selected,
-                          selectedTileColor: const Color(0xFFE7F2EE),
-                          leading: Icon(
-                            Icons.local_shipping,
-                            color: vehicle.ignition
-                                ? const Color(0xFF167D72)
-                                : const Color(0xFFB9742D),
-                          ),
-                          title: Text(
-                            vehicle.deviceId,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          subtitle: Text(
-                            '${vehicle.speed.toStringAsFixed(0)} km/h | ${vehicle.battery}% battery',
-                          ),
-                          trailing: const Icon(Icons.chevron_right, size: 20),
-                          onTap: () => onVehicleTap(vehicle),
-                        ),
-                      );
-                    },
-                  ),
-          ),
+          Expanded(child: _buildVehicleContent(context)),
         ],
       ),
     );
   }
 
-  static String _timeAgo(DateTime time) {
+  Widget _buildVehicleContent(BuildContext context) {
+    if (vehicles.isEmpty && isLoadingDevices) {
+      return const Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox.square(
+              dimension: 24,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
+            SizedBox(height: 10),
+            Text('Loading devices...'),
+          ],
+        ),
+      );
+    }
+
+    if (vehicles.isEmpty && deviceLoadError != null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              deviceLoadError!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xFF8A382E)),
+            ),
+            const SizedBox(height: 6),
+            TextButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('Retry'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (vehicles.isEmpty) {
+      return const Center(
+        child: Text(
+          'No devices available',
+          style: TextStyle(color: Color(0xFF66716E)),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      itemCount: vehicles.length,
+      separatorBuilder: (context, index) => const Divider(height: 1),
+      itemBuilder: (context, index) {
+        final vehicle = vehicles[index];
+        final selected = vehicle.deviceId == selectedDeviceId;
+        final details = <String>[];
+        if (vehicle.speed != null) {
+          details.add('${vehicle.speed!.toStringAsFixed(0)} km/h');
+        }
+        if (vehicle.battery != null) {
+          details.add('${vehicle.battery}% battery');
+        }
+        if (details.isEmpty) {
+          details.add('Last seen ${_timeAgo(vehicle.lastSeenAt)}');
+        }
+        return Material(
+          type: MaterialType.transparency,
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            selected: selected,
+            selectedTileColor: const Color(0xFFE7F2EE),
+            leading: Icon(
+              Icons.local_shipping,
+              color: vehicle.ignition == null
+                  ? const Color(0xFF66716E)
+                  : vehicle.ignition!
+                  ? const Color(0xFF167D72)
+                  : const Color(0xFFB9742D),
+            ),
+            title: Text(
+              vehicle.name ?? vehicle.deviceId,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            subtitle: Text('${vehicle.deviceId} | ${details.join(' | ')}'),
+            trailing: const Icon(Icons.chevron_right, size: 20),
+            onTap: () => onVehicleTap(vehicle),
+          ),
+        );
+      },
+    );
+  }
+
+  static String _timeAgo(DateTime? time) {
+    if (time == null) return 'time unavailable';
     final seconds = DateTime.now().difference(time).inSeconds;
     if (seconds < 5) return 'just now';
     if (seconds < 60) return '${seconds}s ago';
