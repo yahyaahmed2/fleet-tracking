@@ -123,8 +123,8 @@ test("builds an inclusive device and recorded-time filter", () => {
     {
       deviceId: "TRK-0001",
       recordedAt: {
-        $gte: "2026-11-08T00:00:00.000Z",
-        $lte: "2026-11-08T01:00:00.000Z"
+        $gte: new Date("2026-11-08T00:00:00.000Z"),
+        $lte: new Date("2026-11-08T01:00:00.000Z")
       }
     }
   );

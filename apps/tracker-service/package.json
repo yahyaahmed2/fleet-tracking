@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx src/index.ts",
-    "start": "tsx src/index.ts"
+    "start": "tsx src/index.ts",
+    "migrate:timestamps": "tsx src/mongodb/migrate-timestamps.ts"
   },
   "dependencies": {
     "@fleet/shared": "file:../../packages/shared",

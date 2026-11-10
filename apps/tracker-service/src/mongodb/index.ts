@@ -6,9 +6,9 @@ const MONGO_URL = process.env.MONGO_URL ?? "mongodb://localhost:27017/fleet";
 const TelemetryDocSchema = new mongoose.Schema(
   {
     messageId: { type: String, required: true, unique: true },
-    deviceId: { type: String, required: true, index: true },
+    deviceId: { type: String, required: true },
     imei: { type: String, required: true },
-    recordedAt: { type: String, required: true },
+    recordedAt: { type: Date, required: true },
     lat: { type: Number, required: true },
     lng: { type: Number, required: true },
     speed: { type: Number, required: true },
@@ -19,12 +19,14 @@ const TelemetryDocSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+TelemetryDocSchema.index({ deviceId: 1, recordedAt: 1, _id: 1 });
+
 const DeviceSchema = new mongoose.Schema(
   {
     _id: { type: String, required: true },
     name: { type: String, required: true },
     imei: { type: String, required: true },
-    lastSeenAt: { type: String, required: true },
+    lastSeenAt: { type: Date, required: true },
     lastPosition: {
       type: { type: String, enum: ["Point"], required: true },
       coordinates: { type: [Number], required: true }
@@ -43,7 +45,7 @@ const DeviceModel = mongoose.model("Device", DeviceSchema);
 
 export interface TelemetryHistoryFilter {
   deviceId: string;
-  recordedAt: { $gte: string; $lte: string };
+  recordedAt: { $gte: Date; $lte: Date };
 }
 
 export function buildTelemetryHistoryFilter(
@@ -53,7 +55,7 @@ export function buildTelemetryHistoryFilter(
 ): TelemetryHistoryFilter {
   return {
     deviceId,
-    recordedAt: { $gte: from.toISOString(), $lte: to.toISOString() }
+    recordedAt: { $gte: from, $lte: to }
   };
 }
 
@@ -68,6 +70,19 @@ export async function connectMongo(): Promise<void> {
   console.log("Tracker Service connected to MongoDB.");
 }
 
+export async function migrateTimestampFields(): Promise<{ telemetry: number; devices: number }> {
+  const telemetryResult = await TelemetryModel.updateMany(
+    { recordedAt: { $type: "string" } },
+    [{ $set: { recordedAt: { $toDate: "$recordedAt" } } }]
+  );
+  const deviceResult = await DeviceModel.updateMany(
+    { lastSeenAt: { $type: "string" } },
+    [{ $set: { lastSeenAt: { $toDate: "$lastSeenAt" } } }]
+  );
+
+  return { telemetry: telemetryResult.modifiedCount, devices: deviceResult.modifiedCount };
+}
+
 export function isDuplicateMessageError(error: unknown): boolean {
   if (typeof error !== "object" || error === null) {
     return false;
@@ -78,14 +93,15 @@ export function isDuplicateMessageError(error: unknown): boolean {
 }
 
 export async function saveTelemetry(telemetry: ReturnType<typeof TelemetrySchema.parse>): Promise<void> {
-  await TelemetryModel.create(telemetry);
+  const recordedAt = new Date(telemetry.recordedAt);
+  await TelemetryModel.create({ ...telemetry, recordedAt });
 
   const truckNumber = telemetry.deviceId.split("-").at(-1) ?? telemetry.deviceId;
   const isNewer = {
     $cond: [
       { $eq: [{ $type: "$lastSeenAt" }, "missing"] },
       true,
-      { $gt: [{ $toDate: telemetry.recordedAt }, { $toDate: "$lastSeenAt" }] }
+      { $gt: [recordedAt, { $toDate: "$lastSeenAt" }] }
     ]
   };
 
@@ -96,7 +112,9 @@ export async function saveTelemetry(telemetry: ReturnType<typeof TelemetrySchema
         $set: {
           name: `Truck ${truckNumber}`,
           imei: telemetry.imei,
-          lastSeenAt: { $cond: [isNewer, telemetry.recordedAt, "$lastSeenAt"] },
+          lastSeenAt: {
+            $cond: [isNewer, recordedAt, { $toDate: "$lastSeenAt" }]
+          },
           lastPosition: {
             $cond: [
               isNewer,

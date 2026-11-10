@@ -142,6 +142,12 @@ To build and launch the database, message broker, simulator, and backend service
 docker compose up --build -d
 ```
 
+When upgrading an existing database to BSON timestamp storage, stop the existing tracker service and run the migration once before starting the updated service:
+
+```bash
+npm run migrate:timestamps --workspace=@fleet/tracker-service
+```
+
 If the stack was already running, recreate the containers so the guest access
 configuration and application URLs take effect:
 
