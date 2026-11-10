@@ -1,0 +1,251 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:socket_io_client/socket_io_client.dart' as socket_io;
+
+import '../tracker_api.dart';
+import 'models/vehicle_telemetry.dart';
+import 'tracker_config.dart';
+import 'widgets/fleet_panel.dart';
+import 'widgets/follow_control.dart';
+import 'widgets/map_header.dart';
+
+class FleetMapPage extends StatefulWidget {
+  const FleetMapPage({super.key, this.api, this.enableSocket = true});
+
+  final TrackerApi? api;
+  final bool enableSocket;
+
+  @override
+  State<FleetMapPage> createState() => _FleetMapPageState();
+}
+
+class _FleetMapPageState extends State<FleetMapPage> {
+  static const LatLng _cairo = LatLng(30.0444, 31.2357);
+
+  final Map<String, VehicleTelemetry> _vehicles = {};
+  final TextEditingController _searchController = TextEditingController();
+  late final TrackerApi _api;
+  socket_io.Socket? _socket;
+  GoogleMapController? _mapController;
+  String _connectionStatus = 'Connecting';
+  DateTime? _lastUpdate;
+  String? _selectedDeviceId;
+  String? _followDeviceId;
+  String _searchQuery = '';
+  bool _isLoadingDevices = true;
+  String? _deviceLoadError;
+
+  String get _socketUrl => trackerSocketUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _api = widget.api ?? DioTrackerApi(baseUrl: trackerApiUrl);
+    if (widget.enableSocket) _connectToTracker();
+    _loadDevices(initial: true);
+  }
+
+  Future<void> _loadDevices({bool initial = false}) async {
+    if (!initial) {
+      setState(() {
+        _isLoadingDevices = true;
+        _deviceLoadError = null;
+      });
+    }
+
+    try {
+      final devices = await _api.fetchDevices();
+      if (!mounted) return;
+      setState(() {
+        for (final device in devices) {
+          _vehicles.putIfAbsent(
+            device.id,
+            () => VehicleTelemetry(
+              deviceId: device.id,
+              name: device.name,
+              position: LatLng(device.latitude, device.longitude),
+              lastSeenAt: device.lastSeenAt,
+            ),
+          );
+        }
+        _isLoadingDevices = false;
+        _deviceLoadError = null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoadingDevices = false;
+        _deviceLoadError =
+            'Unable to load devices. Check the tracker service and retry.';
+      });
+    }
+  }
+
+  void _connectToTracker() {
+    final socket = socket_io.io(_socketUrl, <String, dynamic>{
+      'transports': ['websocket'],
+      'autoConnect': false,
+      'reconnection': true,
+    });
+    _socket = socket;
+    socket.onConnect((_) {
+      if (mounted) setState(() => _connectionStatus = 'Connected');
+    });
+    socket.onConnectError((_) {
+      if (mounted) setState(() => _connectionStatus = 'Connection error');
+    });
+    socket.onDisconnect((_) {
+      if (mounted) setState(() => _connectionStatus = 'Reconnecting');
+    });
+    socket.on('telemetry:update', _onTelemetry);
+    socket.connect();
+  }
+
+  void _onTelemetry(dynamic payload) {
+    if (payload is! Map) return;
+    final data = Map<String, dynamic>.from(payload);
+    final deviceId = data['deviceId'];
+    final lat = data['lat'];
+    final lng = data['lng'];
+    if (deviceId is! String || lat is! num || lng is! num) return;
+
+    final vehicle = VehicleTelemetry(
+      deviceId: deviceId,
+      name: _vehicles[deviceId]?.name,
+      position: LatLng(lat.toDouble(), lng.toDouble()),
+      speed: (data['speed'] as num?)?.toDouble() ?? 0,
+      heading: (data['heading'] as num?)?.toDouble() ?? 0,
+      ignition: data['ignition'] as bool? ?? false,
+      battery: (data['battery'] as num?)?.toInt() ?? 0,
+      lastSeenAt: DateTime.tryParse(data['recordedAt'] as String? ?? ''),
+    );
+    if (!mounted) return;
+    setState(() {
+      _vehicles[deviceId] = vehicle;
+      _lastUpdate = DateTime.now();
+    });
+    if (deviceId == _followDeviceId) {
+      unawaited(_moveCameraTo(vehicle.position));
+    }
+  }
+
+  Set<Marker> get _markers => _filteredVehicles.map((vehicle) {
+    return Marker(
+      markerId: MarkerId(vehicle.deviceId),
+      position: vehicle.position,
+      icon: BitmapDescriptor.defaultMarker,
+      infoWindow: InfoWindow(
+        title: vehicle.name ?? vehicle.deviceId,
+        snippet: vehicle.speed == null
+            ? vehicle.deviceId
+            : '${vehicle.speed!.toStringAsFixed(0)} km/h | Heading: ${vehicle.heading!.toInt()}°',
+      ),
+      onTap: () => setState(() => _selectedDeviceId = vehicle.deviceId),
+    );
+  }).toSet();
+
+  List<VehicleTelemetry> get _filteredVehicles {
+    final query = _searchQuery.trim().toLowerCase();
+    final vehicles = _vehicles.values.toList()
+      ..removeWhere((vehicle) {
+        if (query.isEmpty) return false;
+        return !vehicle.deviceId.toLowerCase().contains(query) &&
+            !(vehicle.name?.toLowerCase().contains(query) ?? false);
+      })
+      ..sort((a, b) => a.deviceId.compareTo(b.deviceId));
+    return vehicles;
+  }
+
+  Future<void> _focusVehicle(VehicleTelemetry vehicle) async {
+    setState(() {
+      _selectedDeviceId = vehicle.deviceId;
+      _followDeviceId = vehicle.deviceId;
+    });
+    await _moveCameraTo(vehicle.position, zoom: 15);
+  }
+
+  Future<void> _moveCameraTo(LatLng position, {double? zoom}) async {
+    final controller = _mapController;
+    if (controller == null) return;
+    final update = zoom == null
+        ? CameraUpdate.newLatLng(position)
+        : CameraUpdate.newLatLngZoom(position, zoom);
+    await controller.animateCamera(update);
+  }
+
+  void _stopFollowing() {
+    setState(() => _followDeviceId = null);
+  }
+
+  @override
+  void dispose() {
+    _socket?.dispose();
+    _mapController?.dispose();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final followedVehicle = _vehicles[_followDeviceId];
+    return Scaffold(
+      body: Stack(
+        children: [
+          GoogleMap(
+            initialCameraPosition: const CameraPosition(
+              target: _cairo,
+              zoom: 12.5,
+            ),
+            markers: _markers,
+            mapToolbarEnabled: false,
+            myLocationButtonEnabled: false,
+            onMapCreated: (controller) {
+              _mapController = controller;
+              final vehicle = _vehicles[_followDeviceId];
+              if (vehicle != null) {
+                unawaited(_moveCameraTo(vehicle.position, zoom: 15));
+              }
+            },
+          ),
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: MapHeader(
+                connectionStatus: _connectionStatus,
+                vehicleCount: _filteredVehicles.length,
+                socketUrl: _socketUrl,
+                isLoadingDevices: _isLoadingDevices,
+                deviceLoadError: _deviceLoadError,
+              ),
+            ),
+          ),
+          SafeArea(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: FleetPanel(
+                vehicles: _filteredVehicles,
+                searchQuery: _searchQuery,
+                searchController: _searchController,
+                selectedDeviceId: _selectedDeviceId,
+                lastUpdate: _lastUpdate,
+                isLoadingDevices: _isLoadingDevices,
+                deviceLoadError: _deviceLoadError,
+                onRetry: _loadDevices,
+                onVehicleTap: _focusVehicle,
+                onSearchChanged: (query) =>
+                    setState(() => _searchQuery = query),
+              ),
+            ),
+          ),
+          if (_followDeviceId != null)
+            FollowControl(
+              vehicleName: followedVehicle?.name ?? _followDeviceId!,
+              onStop: _stopFollowing,
+            ),
+        ],
+      ),
+    );
+  }
+}

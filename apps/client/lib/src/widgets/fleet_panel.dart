@@ -1,0 +1,212 @@
+import 'package:flutter/material.dart';
+
+import '../models/vehicle_telemetry.dart';
+
+class FleetPanel extends StatelessWidget {
+  const FleetPanel({
+    super.key,
+    required this.vehicles,
+    required this.searchQuery,
+    required this.searchController,
+    required this.selectedDeviceId,
+    required this.lastUpdate,
+    required this.isLoadingDevices,
+    required this.deviceLoadError,
+    required this.onRetry,
+    required this.onVehicleTap,
+    required this.onSearchChanged,
+  });
+
+  final List<VehicleTelemetry> vehicles;
+  final String searchQuery;
+  final TextEditingController searchController;
+  final String? selectedDeviceId;
+  final DateTime? lastUpdate;
+  final bool isLoadingDevices;
+  final String? deviceLoadError;
+  final VoidCallback onRetry;
+  final ValueChanged<VehicleTelemetry> onVehicleTap;
+  final ValueChanged<String> onSearchChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 236,
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF9FAF7).withValues(alpha: 0.97),
+        borderRadius: BorderRadius.circular(8),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x20000000),
+            blurRadius: 18,
+            offset: Offset(0, -3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Vehicles',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+              ),
+              Text(
+                isLoadingDevices
+                    ? 'Loading devices...'
+                    : lastUpdate == null
+                    ? 'Waiting for telemetry'
+                    : 'Updated ${_timeAgo(lastUpdate!)}',
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: const Color(0xFF66716E)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 40,
+            child: TextField(
+              controller: searchController,
+              onChanged: onSearchChanged,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: 'Search name or device ID',
+                prefixIcon: const Icon(Icons.search, size: 20),
+                suffixIcon: searchQuery.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        onPressed: () {
+                          searchController.clear();
+                          onSearchChanged('');
+                        },
+                        icon: const Icon(Icons.close, size: 18),
+                      ),
+                isDense: true,
+                filled: true,
+                fillColor: Colors.white,
+                contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(6),
+                  borderSide: const BorderSide(color: Color(0xFFDCE2DE)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(6),
+                  borderSide: const BorderSide(color: Color(0xFFDCE2DE)),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Expanded(child: _buildVehicleContent(context)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVehicleContent(BuildContext context) {
+    if (vehicles.isEmpty && isLoadingDevices) {
+      return const Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox.square(
+              dimension: 24,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
+            SizedBox(height: 10),
+            Text('Loading devices...'),
+          ],
+        ),
+      );
+    }
+
+    if (vehicles.isEmpty && deviceLoadError != null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              deviceLoadError!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xFF8A382E)),
+            ),
+            const SizedBox(height: 6),
+            TextButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('Retry'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (vehicles.isEmpty) {
+      return Center(
+        child: Text(
+          searchQuery.trim().isEmpty
+              ? 'No devices available'
+              : 'No matching vehicles',
+          style: const TextStyle(color: Color(0xFF66716E)),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      itemCount: vehicles.length,
+      separatorBuilder: (context, index) => const Divider(height: 1),
+      itemBuilder: (context, index) {
+        final vehicle = vehicles[index];
+        final selected = vehicle.deviceId == selectedDeviceId;
+        final details = <String>[];
+        if (vehicle.speed != null) {
+          details.add('${vehicle.speed!.toStringAsFixed(0)} km/h');
+        }
+        if (vehicle.battery != null) {
+          details.add('${vehicle.battery}% battery');
+        }
+        if (details.isEmpty) {
+          details.add('Last seen ${_timeAgo(vehicle.lastSeenAt)}');
+        }
+        return Material(
+          type: MaterialType.transparency,
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            selected: selected,
+            selectedTileColor: const Color(0xFFE7F2EE),
+            leading: Icon(
+              Icons.local_shipping,
+              color: vehicle.ignition == null
+                  ? const Color(0xFF66716E)
+                  : vehicle.ignition!
+                  ? const Color(0xFF167D72)
+                  : const Color(0xFFB9742D),
+            ),
+            title: Text(
+              vehicle.name ?? vehicle.deviceId,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            subtitle: Text('${vehicle.deviceId} | ${details.join(' | ')}'),
+            trailing: const Icon(Icons.chevron_right, size: 20),
+            onTap: () => onVehicleTap(vehicle),
+          ),
+        );
+      },
+    );
+  }
+
+  static String _timeAgo(DateTime? time) {
+    if (time == null) return 'time unavailable';
+    final seconds = DateTime.now().difference(time).inSeconds;
+    if (seconds < 5) return 'just now';
+    if (seconds < 60) return '${seconds}s ago';
+    return '${seconds ~/ 60}m ago';
+  }
+}
