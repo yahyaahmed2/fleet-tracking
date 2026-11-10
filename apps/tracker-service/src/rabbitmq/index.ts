@@ -14,6 +14,13 @@ export function isRabbitConnected(): boolean {
   return rabbitConnected;
 }
 
+export interface TelemetryMessageHandlerDependencies {
+  saveTelemetry: typeof saveTelemetry;
+  broadcastTelemetryUpdate: typeof broadcastTelemetryUpdate;
+  isDuplicateMessageError: typeof isDuplicateMessageError;
+  sendToDeadLetterQueue: (message: ConsumeMessage, reason: string) => Promise<void>;
+}
+
 function sendToDeadLetterQueue(
   channel: ConfirmChannel,
   message: ConsumeMessage,
@@ -65,7 +72,22 @@ export async function startRabbitConsumer(): Promise<void> {
 
   console.log(`Waiting for telemetry messages in ${QUEUE_NAME}...`);
 
-  await channel.consume(QUEUE_NAME, async (msg) => {
+  await channel.consume(QUEUE_NAME, createTelemetryMessageHandler(channel));
+
+  rabbitConnected = true;
+}
+
+export function createTelemetryMessageHandler(
+  channel: ConfirmChannel,
+  dependencies: Partial<TelemetryMessageHandlerDependencies> = {}
+): (message: ConsumeMessage | null) => Promise<void> {
+  const persistTelemetry = dependencies.saveTelemetry ?? saveTelemetry;
+  const broadcastUpdate = dependencies.broadcastTelemetryUpdate ?? broadcastTelemetryUpdate;
+  const isDuplicate = dependencies.isDuplicateMessageError ?? isDuplicateMessageError;
+  const sendToDlq = dependencies.sendToDeadLetterQueue ?? ((message, reason) =>
+    sendToDeadLetterQueue(channel, message, reason));
+
+  return async (msg) => {
     if (msg === null) {
       return;
     }
@@ -76,7 +98,7 @@ export async function startRabbitConsumer(): Promise<void> {
         rawData = JSON.parse(msg.content.toString());
       } catch (error) {
         console.error("Invalid JSON telemetry payload:", error);
-        await sendToDeadLetterQueue(channel, msg, "invalid-json");
+        await sendToDlq(msg, "invalid-json");
         channel.ack(msg);
         return;
       }
@@ -85,16 +107,16 @@ export async function startRabbitConsumer(): Promise<void> {
 
       if (!validationResult.success) {
         console.error("Invalid telemetry payload:", validationResult.error.format());
-        await sendToDeadLetterQueue(channel, msg, "schema-validation-failed");
+        await sendToDlq(msg, "schema-validation-failed");
         channel.ack(msg);
         return;
       }
 
-      await saveTelemetry(validationResult.data);
-      broadcastTelemetryUpdate(validationResult.data);
+      await persistTelemetry(validationResult.data);
+      broadcastUpdate(validationResult.data);
       channel.ack(msg);
     } catch (error) {
-      if (isDuplicateMessageError(error)) {
+      if (isDuplicate(error)) {
         console.warn("Duplicate telemetry message; acknowledging it.");
         channel.ack(msg);
         return;
@@ -103,7 +125,5 @@ export async function startRabbitConsumer(): Promise<void> {
       console.error("Error processing message:", error);
       channel.nack(msg, false, true);
     }
-  });
-
-  rabbitConnected = true;
+  };
 }
