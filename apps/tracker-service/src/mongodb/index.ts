@@ -81,23 +81,36 @@ export async function saveTelemetry(telemetry: ReturnType<typeof TelemetrySchema
   await TelemetryModel.create(telemetry);
 
   const truckNumber = telemetry.deviceId.split("-").at(-1) ?? telemetry.deviceId;
+  const isNewer = {
+    $cond: [
+      { $eq: [{ $type: "$lastSeenAt" }, "missing"] },
+      true,
+      { $gt: [{ $toDate: telemetry.recordedAt }, { $toDate: "$lastSeenAt" }] }
+    ]
+  };
 
-  await DeviceModel.findByIdAndUpdate(
-    telemetry.deviceId,
-    {
-      _id: telemetry.deviceId,
-      name: `Truck ${truckNumber}`,
-      imei: telemetry.imei,
-      lastSeenAt: telemetry.recordedAt,
-      lastPosition: {
-        type: "Point",
-        coordinates: [telemetry.lng, telemetry.lat]
-      },
-      speed: telemetry.speed,
-      heading: telemetry.heading,
-      ignition: telemetry.ignition
-    },
-    { upsert: true, new: true, runValidators: true }
+  await DeviceModel.updateOne(
+    { _id: telemetry.deviceId },
+    [
+      {
+        $set: {
+          name: `Truck ${truckNumber}`,
+          imei: telemetry.imei,
+          lastSeenAt: { $cond: [isNewer, telemetry.recordedAt, "$lastSeenAt"] },
+          lastPosition: {
+            $cond: [
+              isNewer,
+              { type: "Point", coordinates: [telemetry.lng, telemetry.lat] },
+              "$lastPosition"
+            ]
+          },
+          speed: { $cond: [isNewer, telemetry.speed, "$speed"] },
+          heading: { $cond: [isNewer, telemetry.heading, "$heading"] },
+          ignition: { $cond: [isNewer, telemetry.ignition, "$ignition"] }
+        }
+      }
+    ],
+    { upsert: true }
   );
 
   console.log(`Saved telemetry and updated device state for ${telemetry.deviceId}`);
