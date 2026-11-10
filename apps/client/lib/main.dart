@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -62,6 +64,7 @@ class _FleetMapPageState extends State<FleetMapPage> {
   String _connectionStatus = 'Connecting';
   DateTime? _lastUpdate;
   String? _selectedDeviceId;
+  String? _followDeviceId;
   String _searchQuery = '';
   bool _isLoadingDevices = true;
   String? _deviceLoadError;
@@ -158,6 +161,9 @@ class _FleetMapPageState extends State<FleetMapPage> {
       _vehicles[deviceId] = vehicle;
       _lastUpdate = DateTime.now();
     });
+    if (deviceId == _followDeviceId) {
+      unawaited(_moveCameraTo(vehicle.position));
+    }
   }
 
   Set<Marker> get _markers => _filteredVehicles.map((vehicle) {
@@ -188,10 +194,24 @@ class _FleetMapPageState extends State<FleetMapPage> {
   }
 
   Future<void> _focusVehicle(_Telemetry vehicle) async {
-    setState(() => _selectedDeviceId = vehicle.deviceId);
-    await _mapController?.animateCamera(
-      CameraUpdate.newLatLngZoom(vehicle.position, 15),
-    );
+    setState(() {
+      _selectedDeviceId = vehicle.deviceId;
+      _followDeviceId = vehicle.deviceId;
+    });
+    await _moveCameraTo(vehicle.position, zoom: 15);
+  }
+
+  Future<void> _moveCameraTo(LatLng position, {double? zoom}) async {
+    final controller = _mapController;
+    if (controller == null) return;
+    final update = zoom == null
+        ? CameraUpdate.newLatLng(position)
+        : CameraUpdate.newLatLngZoom(position, zoom);
+    await controller.animateCamera(update);
+  }
+
+  void _stopFollowing() {
+    setState(() => _followDeviceId = null);
   }
 
   @override
@@ -215,7 +235,13 @@ class _FleetMapPageState extends State<FleetMapPage> {
             markers: _markers,
             mapToolbarEnabled: false,
             myLocationButtonEnabled: false,
-            onMapCreated: (controller) => _mapController = controller,
+            onMapCreated: (controller) {
+              _mapController = controller;
+              final vehicle = _vehicles[_followDeviceId];
+              if (vehicle != null) {
+                unawaited(_moveCameraTo(vehicle.position, zoom: 15));
+              }
+            },
           ),
           SafeArea(
             child: Align(
@@ -247,6 +273,25 @@ class _FleetMapPageState extends State<FleetMapPage> {
               ),
             ),
           ),
+          if (_followDeviceId != null)
+            SafeArea(
+              child: Align(
+                alignment: Alignment.bottomRight,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 16, bottom: 252),
+                  child: Tooltip(
+                    message:
+                        'Following ${_vehicles[_followDeviceId]?.name ?? _followDeviceId}',
+                    child: FloatingActionButton.extended(
+                      heroTag: 'stop-following',
+                      onPressed: _stopFollowing,
+                      icon: const Icon(Icons.pause),
+                      label: const Text('Stop following'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

@@ -117,4 +117,26 @@ void main() {
     expect(find.text('Truck 01'), findsOneWidget);
     expect(find.text('Van 02'), findsNothing);
   });
+
+  testWidgets('selecting a vehicle starts follow mode and can stop it', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FleetMapPage(
+          api: _FakeTrackerApi(() async => [_device()]),
+          enableSocket: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Truck 01'));
+    await tester.pumpAndSettle();
+    expect(find.text('Stop following'), findsOneWidget);
+
+    await tester.tap(find.text('Stop following'));
+    await tester.pumpAndSettle();
+    expect(find.text('Stop following'), findsNothing);
+  });
 }
