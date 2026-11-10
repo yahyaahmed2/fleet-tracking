@@ -7,12 +7,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 class _FakeTrackerApi implements TrackerApi {
-  _FakeTrackerApi(this.fetch);
+  _FakeTrackerApi(this.fetch, {this.history = const []});
 
   final Future<List<FleetDevice>> Function() fetch;
+  final List<FleetHistoryPoint> history;
 
   @override
   Future<List<FleetDevice>> fetchDevices() => fetch();
+
+  @override
+  Future<List<FleetHistoryPoint>> fetchHistory(
+    String deviceId, {
+    required DateTime from,
+    required DateTime to,
+    int limit = 1000,
+  }) async => history;
 }
 
 FleetDevice _device() => FleetDevice(
@@ -138,5 +147,32 @@ void main() {
     await tester.tap(find.text('Stop following'));
     await tester.pumpAndSettle();
     expect(find.text('Stop following'), findsNothing);
+  });
+
+  testWidgets('selecting a vehicle draws its history route', (tester) async {
+    final api = _FakeTrackerApi(
+      () async => [_device()],
+      history: const [
+        FleetHistoryPoint(latitude: 30.04, longitude: 31.23),
+        FleetHistoryPoint(latitude: 30.05, longitude: 31.24),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: FleetMapPage(api: api, enableSocket: false)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Truck 01'));
+    await tester.pumpAndSettle();
+
+    final map = tester.widget<GoogleMap>(find.byType(GoogleMap));
+    expect(map.polylines.single.points, const [
+      LatLng(30.04, 31.23),
+      LatLng(30.05, 31.24),
+    ]);
+    expect(
+      map.markers.map((marker) => marker.markerId.value),
+      containsAll(['history-start', 'history-end']),
+    );
   });
 }

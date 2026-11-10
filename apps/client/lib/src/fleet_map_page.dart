@@ -28,6 +28,7 @@ class _FleetMapPageState extends State<FleetMapPage> {
   final Map<String, VehicleTelemetry> _vehicles = {};
   final Map<String, LatLng> _markerPositions = {};
   final Map<String, _MarkerTransition> _markerTransitions = {};
+  List<FleetHistoryPoint> _historyPoints = [];
   final TextEditingController _searchController = TextEditingController();
   late final TrackerApi _api;
   socket_io.Socket? _socket;
@@ -179,20 +180,57 @@ class _FleetMapPageState extends State<FleetMapPage> {
     });
   }
 
-  Set<Marker> get _markers => _filteredVehicles.map((vehicle) {
-    return Marker(
-      markerId: MarkerId(vehicle.deviceId),
-      position: _markerPositions[vehicle.deviceId] ?? vehicle.position,
-      icon: BitmapDescriptor.defaultMarker,
-      infoWindow: InfoWindow(
-        title: vehicle.name ?? vehicle.deviceId,
-        snippet: vehicle.speed == null
-            ? vehicle.deviceId
-            : '${vehicle.speed!.toStringAsFixed(0)} km/h | Heading: ${vehicle.heading!.toInt()}°',
+  Set<Marker> get _markers => {
+    ..._filteredVehicles.map((vehicle) {
+      return Marker(
+        markerId: MarkerId(vehicle.deviceId),
+        position: _markerPositions[vehicle.deviceId] ?? vehicle.position,
+        icon: BitmapDescriptor.defaultMarker,
+        infoWindow: InfoWindow(
+          title: vehicle.name ?? vehicle.deviceId,
+          snippet: vehicle.speed == null
+              ? vehicle.deviceId
+              : '${vehicle.speed!.toStringAsFixed(0)} km/h | Heading: ${vehicle.heading!.toInt()}°',
+        ),
+        onTap: () => unawaited(_loadHistory(vehicle)),
+      );
+    }),
+    ..._historyMarkers,
+  };
+
+  Set<Marker> get _historyMarkers {
+    if (_historyPoints.isEmpty) return {};
+    final first = _historyPoints.first;
+    final last = _historyPoints.last;
+    return {
+      Marker(
+        markerId: const MarkerId('history-start'),
+        position: LatLng(first.latitude, first.longitude),
+        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
+        infoWindow: const InfoWindow(title: 'Route start'),
       ),
-      onTap: () => setState(() => _selectedDeviceId = vehicle.deviceId),
-    );
-  }).toSet();
+      Marker(
+        markerId: const MarkerId('history-end'),
+        position: LatLng(last.latitude, last.longitude),
+        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed),
+        infoWindow: const InfoWindow(title: 'Route end'),
+      ),
+    };
+  }
+
+  Set<Polyline> get _polylines {
+    if (_historyPoints.length < 2) return {};
+    return {
+      Polyline(
+        polylineId: const PolylineId('vehicle-history'),
+        points: _historyPoints
+            .map((point) => LatLng(point.latitude, point.longitude))
+            .toList(),
+        color: const Color(0xFF167D72),
+        width: 5,
+      ),
+    };
+  }
 
   List<VehicleTelemetry> get _filteredVehicles {
     final query = _searchQuery.trim().toLowerCase();
@@ -211,7 +249,30 @@ class _FleetMapPageState extends State<FleetMapPage> {
       _selectedDeviceId = vehicle.deviceId;
       _followDeviceId = vehicle.deviceId;
     });
+    unawaited(_loadHistory(vehicle));
     await _moveCameraTo(vehicle.position, zoom: 15);
+  }
+
+  Future<void> _loadHistory(VehicleTelemetry vehicle) async {
+    final deviceId = vehicle.deviceId;
+    setState(() {
+      _selectedDeviceId = deviceId;
+      _historyPoints = [];
+    });
+
+    final to = DateTime.now();
+    try {
+      final points = await _api.fetchHistory(
+        deviceId,
+        from: to.subtract(const Duration(hours: 24)),
+        to: to,
+      );
+      if (!mounted || _selectedDeviceId != deviceId) return;
+      setState(() => _historyPoints = points);
+    } catch (_) {
+      if (!mounted || _selectedDeviceId != deviceId) return;
+      setState(() => _historyPoints = []);
+    }
   }
 
   Future<void> _moveCameraTo(LatLng position, {double? zoom}) async {
@@ -248,6 +309,7 @@ class _FleetMapPageState extends State<FleetMapPage> {
               zoom: 12.5,
             ),
             markers: _markers,
+            polylines: _polylines,
             mapToolbarEnabled: false,
             myLocationButtonEnabled: false,
             onMapCreated: (controller) {

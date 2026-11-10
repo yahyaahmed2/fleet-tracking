@@ -2,6 +2,12 @@ import 'package:dio/dio.dart';
 
 abstract interface class TrackerApi {
   Future<List<FleetDevice>> fetchDevices();
+  Future<List<FleetHistoryPoint>> fetchHistory(
+    String deviceId, {
+    required DateTime from,
+    required DateTime to,
+    int limit = 1000,
+  });
 }
 
 class FleetDevice {
@@ -56,6 +62,31 @@ class FleetDevice {
   final DateTime lastSeenAt;
 }
 
+class FleetHistoryPoint {
+  const FleetHistoryPoint({required this.latitude, required this.longitude});
+
+  factory FleetHistoryPoint.fromJson(Object? value) {
+    if (value is! Map) {
+      throw const FormatException('History point must be an object.');
+    }
+
+    final json = Map<String, dynamic>.from(value);
+    final latitude = json['lat'];
+    final longitude = json['lng'];
+    if (latitude is! num || longitude is! num) {
+      throw const FormatException('History point has invalid coordinates.');
+    }
+
+    return FleetHistoryPoint(
+      latitude: latitude.toDouble(),
+      longitude: longitude.toDouble(),
+    );
+  }
+
+  final double latitude;
+  final double longitude;
+}
+
 class DioTrackerApi implements TrackerApi {
   DioTrackerApi({required String baseUrl, Dio? dio})
     : _dio =
@@ -79,5 +110,38 @@ class DioTrackerApi implements TrackerApi {
     }
 
     return (body['data'] as List).map(FleetDevice.fromJson).toList();
+  }
+
+  @override
+  Future<List<FleetHistoryPoint>> fetchHistory(
+    String deviceId, {
+    required DateTime from,
+    required DateTime to,
+    int limit = 1000,
+  }) async {
+    final points = <FleetHistoryPoint>[];
+    var page = 1;
+    while (true) {
+      final response = await _dio.get<Object?>(
+        '/api/devices/${Uri.encodeComponent(deviceId)}/history',
+        queryParameters: {
+          'from': from.toIso8601String(),
+          'to': to.toIso8601String(),
+          'page': page,
+          'limit': limit,
+        },
+      );
+      final body = response.data;
+      if (body is! Map || body['data'] is! List) {
+        throw const FormatException('History response has an invalid format.');
+      }
+
+      final pagePoints = (body['data'] as List)
+          .map(FleetHistoryPoint.fromJson)
+          .toList();
+      points.addAll(pagePoints);
+      if (pagePoints.length < limit) return points;
+      page++;
+    }
   }
 }
