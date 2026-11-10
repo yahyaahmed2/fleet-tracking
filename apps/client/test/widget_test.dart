@@ -4,6 +4,7 @@ import 'package:client/main.dart';
 import 'package:client/tracker_api.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 class _FakeTrackerApi implements TrackerApi {
   _FakeTrackerApi(this.fetch);
@@ -19,6 +20,14 @@ FleetDevice _device() => FleetDevice(
   name: 'Truck 01',
   latitude: 30.0444,
   longitude: 31.2357,
+  lastSeenAt: DateTime.parse('2026-11-05T09:15:02Z'),
+);
+
+FleetDevice _secondDevice() => FleetDevice(
+  id: 'TRK-0002',
+  name: 'Van 02',
+  latitude: 30.1,
+  longitude: 31.3,
   lastSeenAt: DateTime.parse('2026-11-05T09:15:02Z'),
 );
 
@@ -73,5 +82,39 @@ void main() {
     expect(attempts, 2);
     expect(find.text('Truck 01'), findsOneWidget);
     expect(find.textContaining('Unable to load devices'), findsNothing);
+  });
+
+  testWidgets('search filters vehicles and map markers by name or ID', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FleetMapPage(
+          api: _FakeTrackerApi(() async => [_device(), _secondDevice()]),
+          enableSocket: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final search = find.byType(TextField);
+    await tester.enterText(search, 'trk-0002');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Van 02'), findsOneWidget);
+    expect(find.text('Truck 01'), findsNothing);
+    expect(
+      tester
+          .widget<GoogleMap>(find.byType(GoogleMap))
+          .markers
+          .map((marker) => marker.markerId.value),
+      ['TRK-0002'],
+    );
+
+    await tester.enterText(search, 'truck');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Truck 01'), findsOneWidget);
+    expect(find.text('Van 02'), findsNothing);
   });
 }

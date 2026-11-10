@@ -55,12 +55,14 @@ class _FleetMapPageState extends State<FleetMapPage> {
   );
 
   final Map<String, _Telemetry> _vehicles = {};
+  final TextEditingController _searchController = TextEditingController();
   late final TrackerApi _api;
   socket_io.Socket? _socket;
   GoogleMapController? _mapController;
   String _connectionStatus = 'Connecting';
   DateTime? _lastUpdate;
   String? _selectedDeviceId;
+  String _searchQuery = '';
   bool _isLoadingDevices = true;
   String? _deviceLoadError;
 
@@ -158,7 +160,7 @@ class _FleetMapPageState extends State<FleetMapPage> {
     });
   }
 
-  Set<Marker> get _markers => _vehicles.values.map((vehicle) {
+  Set<Marker> get _markers => _filteredVehicles.map((vehicle) {
     return Marker(
       markerId: MarkerId(vehicle.deviceId),
       position: vehicle.position,
@@ -173,8 +175,14 @@ class _FleetMapPageState extends State<FleetMapPage> {
     );
   }).toSet();
 
-  List<_Telemetry> get _sortedVehicles {
+  List<_Telemetry> get _filteredVehicles {
+    final query = _searchQuery.trim().toLowerCase();
     final vehicles = _vehicles.values.toList()
+      ..removeWhere((vehicle) {
+        if (query.isEmpty) return false;
+        return !vehicle.deviceId.toLowerCase().contains(query) &&
+            !(vehicle.name?.toLowerCase().contains(query) ?? false);
+      })
       ..sort((a, b) => a.deviceId.compareTo(b.deviceId));
     return vehicles;
   }
@@ -190,6 +198,7 @@ class _FleetMapPageState extends State<FleetMapPage> {
   void dispose() {
     _socket?.dispose();
     _mapController?.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -213,7 +222,7 @@ class _FleetMapPageState extends State<FleetMapPage> {
               alignment: Alignment.topCenter,
               child: _MapHeader(
                 connectionStatus: _connectionStatus,
-                vehicleCount: _vehicles.length,
+                vehicleCount: _filteredVehicles.length,
                 socketUrl: _socketUrl,
                 isLoadingDevices: _isLoadingDevices,
                 deviceLoadError: _deviceLoadError,
@@ -224,13 +233,17 @@ class _FleetMapPageState extends State<FleetMapPage> {
             child: Align(
               alignment: Alignment.bottomCenter,
               child: _FleetPanel(
-                vehicles: _sortedVehicles,
+                vehicles: _filteredVehicles,
+                searchQuery: _searchQuery,
+                searchController: _searchController,
                 selectedDeviceId: _selectedDeviceId,
                 lastUpdate: _lastUpdate,
                 isLoadingDevices: _isLoadingDevices,
                 deviceLoadError: _deviceLoadError,
                 onRetry: _loadDevices,
                 onVehicleTap: _focusVehicle,
+                onSearchChanged: (query) =>
+                    setState(() => _searchQuery = query),
               ),
             ),
           ),
@@ -354,26 +367,32 @@ class _MapHeader extends StatelessWidget {
 class _FleetPanel extends StatelessWidget {
   const _FleetPanel({
     required this.vehicles,
+    required this.searchQuery,
+    required this.searchController,
     required this.selectedDeviceId,
     required this.lastUpdate,
     required this.isLoadingDevices,
     required this.deviceLoadError,
     required this.onRetry,
     required this.onVehicleTap,
+    required this.onSearchChanged,
   });
 
   final List<_Telemetry> vehicles;
+  final String searchQuery;
+  final TextEditingController searchController;
   final String? selectedDeviceId;
   final DateTime? lastUpdate;
   final bool isLoadingDevices;
   final String? deviceLoadError;
   final VoidCallback onRetry;
   final ValueChanged<_Telemetry> onVehicleTap;
+  final ValueChanged<String> onSearchChanged;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 190,
+      height: 236,
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
       decoration: BoxDecoration(
@@ -410,6 +429,41 @@ class _FleetPanel extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
+          SizedBox(
+            height: 40,
+            child: TextField(
+              controller: searchController,
+              onChanged: onSearchChanged,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: 'Search name or device ID',
+                prefixIcon: const Icon(Icons.search, size: 20),
+                suffixIcon: searchQuery.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        onPressed: () {
+                          searchController.clear();
+                          onSearchChanged('');
+                        },
+                        icon: const Icon(Icons.close, size: 18),
+                      ),
+                isDense: true,
+                filled: true,
+                fillColor: Colors.white,
+                contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(6),
+                  borderSide: const BorderSide(color: Color(0xFFDCE2DE)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(6),
+                  borderSide: const BorderSide(color: Color(0xFFDCE2DE)),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
           Expanded(child: _buildVehicleContent(context)),
         ],
       ),
@@ -455,9 +509,11 @@ class _FleetPanel extends StatelessWidget {
     }
 
     if (vehicles.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
-          'No devices available',
+          searchQuery.trim().isEmpty
+              ? 'No devices available'
+              : 'No matching vehicles',
           style: TextStyle(color: Color(0xFF66716E)),
         ),
       );
