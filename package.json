@@ -5,8 +5,10 @@
     "apps/*",
     "packages/*"
   ],
+  "scripts": {
+    "test": "npm run test --workspace=@fleet/tracker-service"
+  },
   "dependencies": {
-    "@types/amqplib": "^0.10.8",
     "amqplib": "^2.2.1"
   }
 }

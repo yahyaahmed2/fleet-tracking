@@ -2,8 +2,7 @@
   "name": "@fleet/shared",
   "version": "1.0.0",
   "type": "module",
-  "main": "src/telemetry.ts",
-  "types": "src/telemetry.ts",
+  "main": "./src/telemetry.js",
   "dependencies": {
     "zod": "^3.23.0"
   }

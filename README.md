@@ -45,10 +45,10 @@ Monorepo architecture managed with standard package tooling:
 .
 ├── apps/
 │   ├── simulator/
-│   │   └── src/index.ts
+│   │   └── src/index.js
 │   ├── tracker-service/
 │   │   └── src/
-│   │       ├── index.ts
+│   │       ├── index.js
 │   │       ├── rabbitmq/
 │   │       ├── mongodb/
 │   │       ├── services/
@@ -57,7 +57,7 @@ Monorepo architecture managed with standard package tooling:
 │   └── client/           # Flutter application (Web & Mobile)
 ├── packages/
 │   └── shared/
-│       └── src/telemetry.ts
+│       └── src/telemetry.js
 ├── docker-compose.yml    # Infrastructure orchestration (RabbitMQ, MongoDB, Backends)
 └── README.md
 ```
@@ -129,8 +129,10 @@ Copy-Item apps\tracker-service\.env.example apps\tracker-service\.env
 
 These example URLs use Compose service names (`rabbitmq` and `mongodb`) and are
 intended for containers. For local Node.js development, use `localhost` in the
-URLs instead. This local Compose setup uses RabbitMQ's `guest` / `guest`
-account and disables its loopback-only restriction so containers can connect.
+URLs instead. The local `dev` and migration scripts load each app's `.env`
+file with Node's `--env-file` option. This local Compose setup uses RabbitMQ's
+`guest` / `guest` account and disables its loopback-only restriction so
+containers can connect.
 This is for isolated local development only; do not expose this broker outside
 your development machine or network.
 
@@ -175,6 +177,27 @@ docker compose exec mongodb mongosh fleet --quiet --eval "db.telemetries.countDo
 ```
 
 - **RabbitMQ Management Console**: `http://localhost:15672` (Development credentials: `guest` / `guest`)
+
+---
+
+## Running the Backend Locally
+
+Start the database and message broker:
+
+```bash
+docker compose up -d mongodb rabbitmq
+```
+
+Install workspace dependencies, then run each process in a separate terminal:
+
+```bash
+npm install
+npm run dev --workspace=@fleet/tracker-service
+npm run dev --workspace=@fleet/simulator
+```
+
+For local development, set the service URLs in each `.env` file to use
+`localhost` rather than the Compose service names.
 
 ---
 
@@ -231,14 +254,10 @@ after RabbitMQ confirms the DLQ publish; the reason is recorded in the
 
 ## Testing
 
-Run unit and integration tests across backend modules:
+Run the backend tests:
 
 ```bash
-# Run all backend tests
-npm test --workspaces
-
-# Run geofence state evaluation tests specifically
-npm test --workspace=apps/tracker-service geofence.test.js
+npm test
 ```
 
 ---

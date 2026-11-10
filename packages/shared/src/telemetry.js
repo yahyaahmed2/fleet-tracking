@@ -15,8 +15,6 @@ export const TelemetrySchema = z.object({
   battery: z.number().min(0).max(100).finite()
 });
 
-export type Telemetry = z.infer<typeof TelemetrySchema>;
-
 export const DeviceSchema = z.object({
   _id: z.string().min(1),
   name: z.string().min(1),
@@ -32,5 +30,3 @@ export const DeviceSchema = z.object({
   heading: z.number().min(0).max(360).finite(),
   ignition: z.boolean()
 });
-
-export type Device = z.infer<typeof DeviceSchema>;
