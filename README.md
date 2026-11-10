@@ -204,7 +204,7 @@ docker compose exec mongodb mongosh fleet --quiet --eval "db.telemetries.countDo
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/health` | Readiness status for MongoDB and RabbitMQ connectivity |
-| `GET` | `/api/devices` | Returns a list of all devices with their last recorded positions |
+| `GET` | `/api/devices` | Returns each device's last position and last-seen time |
 | `GET` | `/api/devices/:id/history` | Fetches historical track points (Query params: `from`, `to`, `page`, `limit`) |
 | `GET` | `/api/geofences` | Lists all defined geofence zones |
 | `POST` | `/api/geofences` | Creates a circular or polygonal geofence zone |
