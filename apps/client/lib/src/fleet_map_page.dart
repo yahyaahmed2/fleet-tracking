@@ -23,12 +23,16 @@ class FleetMapPage extends StatefulWidget {
 
 class _FleetMapPageState extends State<FleetMapPage> {
   static const LatLng _cairo = LatLng(30.0444, 31.2357);
+  static const Duration _markerAnimationDuration = Duration(milliseconds: 800);
 
   final Map<String, VehicleTelemetry> _vehicles = {};
+  final Map<String, LatLng> _markerPositions = {};
+  final Map<String, _MarkerTransition> _markerTransitions = {};
   final TextEditingController _searchController = TextEditingController();
   late final TrackerApi _api;
   socket_io.Socket? _socket;
   GoogleMapController? _mapController;
+  Timer? _markerAnimationTimer;
   String _connectionStatus = 'Connecting';
   DateTime? _lastUpdate;
   String? _selectedDeviceId;
@@ -122,19 +126,63 @@ class _FleetMapPageState extends State<FleetMapPage> {
       lastSeenAt: DateTime.tryParse(data['recordedAt'] as String? ?? ''),
     );
     if (!mounted) return;
+    final currentPosition =
+        _markerPositions[deviceId] ?? _vehicles[deviceId]?.position;
     setState(() {
       _vehicles[deviceId] = vehicle;
+      if (currentPosition == null) {
+        _markerPositions[deviceId] = vehicle.position;
+      } else {
+        _markerTransitions[deviceId] = _MarkerTransition(
+          from: currentPosition,
+          to: vehicle.position,
+          startedAt: DateTime.now(),
+        );
+      }
       _lastUpdate = DateTime.now();
     });
+    if (currentPosition != null) _startMarkerAnimation();
     if (deviceId == _followDeviceId) {
       unawaited(_moveCameraTo(vehicle.position));
     }
   }
 
+  void _startMarkerAnimation() {
+    _markerAnimationTimer ??= Timer.periodic(const Duration(milliseconds: 16), (
+      _,
+    ) {
+      final now = DateTime.now();
+      final completedTransitions = <String>[];
+      for (final entry in _markerTransitions.entries) {
+        final transition = entry.value;
+        final progress =
+            (now.difference(transition.startedAt).inMicroseconds /
+                    _markerAnimationDuration.inMicroseconds)
+                .clamp(0.0, 1.0);
+        _markerPositions[entry.key] = LatLng(
+          transition.from.latitude +
+              (transition.to.latitude - transition.from.latitude) * progress,
+          transition.from.longitude +
+              (transition.to.longitude - transition.from.longitude) * progress,
+        );
+        if (progress == 1) completedTransitions.add(entry.key);
+      }
+      for (final deviceId in completedTransitions) {
+        _markerTransitions.remove(deviceId);
+      }
+      if (!mounted) return;
+      setState(() {});
+      if (_markerTransitions.isEmpty) {
+        _markerAnimationTimer?.cancel();
+        _markerAnimationTimer = null;
+      }
+    });
+  }
+
   Set<Marker> get _markers => _filteredVehicles.map((vehicle) {
     return Marker(
       markerId: MarkerId(vehicle.deviceId),
-      position: vehicle.position,
+      position: _markerPositions[vehicle.deviceId] ?? vehicle.position,
       icon: BitmapDescriptor.defaultMarker,
       infoWindow: InfoWindow(
         title: vehicle.name ?? vehicle.deviceId,
@@ -181,6 +229,7 @@ class _FleetMapPageState extends State<FleetMapPage> {
 
   @override
   void dispose() {
+    _markerAnimationTimer?.cancel();
     _socket?.dispose();
     _mapController?.dispose();
     _searchController.dispose();
@@ -248,4 +297,16 @@ class _FleetMapPageState extends State<FleetMapPage> {
       ),
     );
   }
+}
+
+class _MarkerTransition {
+  const _MarkerTransition({
+    required this.from,
+    required this.to,
+    required this.startedAt,
+  });
+
+  final LatLng from;
+  final LatLng to;
+  final DateTime startedAt;
 }
