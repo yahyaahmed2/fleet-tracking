@@ -1,5 +1,5 @@
 import { Router } from "express";
-import type { Request, Response } from "express";
+import type { Request, RequestHandler, Response } from "express";
 import { getTelemetryHistory } from "../mongodb/index.js";
 
 const MAX_RANGE_MS = 24 * 60 * 60 * 1000;
@@ -56,34 +56,40 @@ export function parseHistoryParams(query: Request["query"]): HistoryParams | und
 
 export const historyRouter = Router();
 
-historyRouter.get("/devices/:id/history", async (request: Request, response: Response) => {
-  const deviceId = request.params.id;
-  if (typeof deviceId !== "string") {
-    response.status(400).json({ error: "Invalid device ID." });
-    return;
-  }
+export function createHistoryHandler(
+  fetchHistory: typeof getTelemetryHistory = getTelemetryHistory
+): RequestHandler {
+  return async (request: Request, response: Response) => {
+    const deviceId = request.params.id;
+    if (typeof deviceId !== "string") {
+      response.status(400).json({ error: "Invalid device ID." });
+      return;
+    }
 
-  const params = parseHistoryParams(request.query);
-  if (!params) {
-    response.status(400).json({ error: "Provide a valid from/to range of at most 24 hours and valid pagination." });
-    return;
-  }
+    const params = parseHistoryParams(request.query);
+    if (!params) {
+      response.status(400).json({ error: "Provide a valid from/to range of at most 24 hours and valid pagination." });
+      return;
+    }
 
-  try {
-    const points = await getTelemetryHistory(
-      deviceId,
-      params.from,
-      params.to,
-      (params.page - 1) * params.limit,
-      params.limit
-    );
+    try {
+      const points = await fetchHistory(
+        deviceId,
+        params.from,
+        params.to,
+        (params.page - 1) * params.limit,
+        params.limit
+      );
 
-    response.json({
-      data: points,
-      pagination: { page: params.page, limit: params.limit }
-    });
-  } catch (error) {
-    console.error("Failed to fetch telemetry history:", error);
-    response.status(500).json({ error: "Failed to fetch telemetry history." });
-  }
-});
+      response.json({
+        data: points,
+        pagination: { page: params.page, limit: params.limit }
+      });
+    } catch (error) {
+      console.error("Failed to fetch telemetry history:", error);
+      response.status(500).json({ error: "Failed to fetch telemetry history." });
+    }
+  };
+}
+
+historyRouter.get("/devices/:id/history", createHistoryHandler());
