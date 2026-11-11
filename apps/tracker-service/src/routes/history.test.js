@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildTelemetryHistoryFilter } from "../mongodb/index.js";
-import { createHistoryHandler, parseHistoryParams } from "./history.js";
+import { buildTelemetryHistoryDaysPipeline, buildTelemetryHistoryFilter } from "../mongodb/index.js";
+import { createHistoryDaysHandler, createHistoryHandler, parseHistoryParams } from "./history.js";
 function makeResponse() {
     let statusCode = 200;
     let body;
@@ -108,4 +108,47 @@ test("builds an inclusive device and recorded-time filter", () => {
             $lte: new Date("2026-11-08T01:00:00.000Z")
         }
     });
+});
+test("groups available history dates by UTC day in descending order", () => {
+    assert.deepEqual(buildTelemetryHistoryDaysPipeline("TRK-0001"), [
+        { $match: { deviceId: "TRK-0001" } },
+        {
+            $addFields: {
+                normalizedRecordedAt: {
+                    $convert: {
+                        input: "$recordedAt",
+                        to: "date",
+                        onError: null,
+                        onNull: null
+                    }
+                }
+            }
+        },
+        { $match: { normalizedRecordedAt: { $ne: null } } },
+        {
+            $group: {
+                _id: {
+                    $dateToString: {
+                        date: "$normalizedRecordedAt",
+                        format: "%Y-%m-%d",
+                        timezone: "UTC"
+                    }
+                }
+            }
+        },
+        { $sort: { _id: -1 } }
+    ]);
+});
+test("returns only available history days for the requested device", async () => {
+    const availableDays = ["2026-11-10", "2026-11-08"];
+    const calls = [];
+    const handler = createHistoryDaysHandler(async (deviceId) => {
+        calls.push(deviceId);
+        return availableDays;
+    });
+    const result = makeResponse();
+    await handler({ params: { id: "TRK-0001" } }, result.response, () => undefined);
+    assert.equal(result.statusCode, 200);
+    assert.deepEqual(result.body, { data: availableDays });
+    assert.deepEqual(calls, ["TRK-0001"]);
 });

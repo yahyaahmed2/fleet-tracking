@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { getTelemetryHistory } from "../mongodb/index.js";
+import { getTelemetryHistory, getTelemetryHistoryDays } from "../mongodb/index.js";
 const MAX_RANGE_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 100;
@@ -61,4 +61,22 @@ export function createHistoryHandler(fetchHistory = getTelemetryHistory) {
         }
     };
 }
+export function createHistoryDaysHandler(fetchDays = getTelemetryHistoryDays) {
+    return async (request, response) => {
+        const deviceId = request.params.id;
+        if (typeof deviceId !== "string") {
+            response.status(400).json({ error: "Invalid device ID." });
+            return;
+        }
+        try {
+            const days = await fetchDays(deviceId);
+            response.json({ data: days });
+        }
+        catch (error) {
+            console.error("Failed to fetch telemetry history days:", error);
+            response.status(500).json({ error: "Failed to fetch telemetry history days." });
+        }
+    };
+}
 historyRouter.get("/devices/:id/history", createHistoryHandler());
+historyRouter.get("/devices/:id/history/days", createHistoryDaysHandler());

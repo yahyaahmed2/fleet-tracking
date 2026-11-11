@@ -10,6 +10,7 @@ import 'package:client/src/features/fleet/domain/repositories/fleet_repository.d
 import 'package:client/src/features/fleet/domain/repositories/telemetry_repository.dart';
 import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_devices.dart';
 import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_history.dart';
+import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_history_days.dart';
 import 'package:client/src/features/fleet/domain/use_cases/observe_tracker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -19,13 +20,24 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:client/src/features/fleet/presentation/cubit/fleet_map_cubit.dart';
 
 class _FakeFleetRepository implements FleetRepository {
-  _FakeFleetRepository(this.fetch, {this.history = const []});
+  _FakeFleetRepository(
+    this.fetch, {
+    this.history = const [],
+    this.historyDays = const [],
+  });
 
   final Future<List<FleetDevice>> Function() fetch;
   final List<FleetHistoryPoint> history;
+  final List<DateTime> historyDays;
+  int historyRequests = 0;
+  DateTime? requestedHistoryFrom;
+  DateTime? requestedHistoryTo;
 
   @override
   Future<List<FleetDevice>> fetchDevices() => fetch();
+
+  @override
+  Future<List<DateTime>> fetchHistoryDays(String deviceId) async => historyDays;
 
   @override
   Future<List<FleetHistoryPoint>> fetchHistory(
@@ -33,7 +45,12 @@ class _FakeFleetRepository implements FleetRepository {
     required DateTime from,
     required DateTime to,
     int limit = 1000,
-  }) async => history;
+  }) async {
+    historyRequests++;
+    requestedHistoryFrom = from;
+    requestedHistoryTo = to;
+    return history;
+  }
 }
 
 class _FakeTelemetryRepository implements TelemetryRepository {
@@ -54,6 +71,7 @@ class _FakeTelemetryRepository implements TelemetryRepository {
 FleetMapCubit _cubit(FleetRepository repository) => FleetMapCubit(
   FetchFleetDevices(repository),
   FetchFleetHistory(repository),
+  FetchFleetHistoryDays(repository),
   ObserveTracker(_FakeTelemetryRepository()),
 );
 
@@ -175,12 +193,23 @@ void main() {
     expect(find.text('Stop following'), findsNothing);
   });
 
-  testWidgets('selecting a vehicle draws its history route', (tester) async {
+  testWidgets('history playback moves along its timeline then returns live', (
+    tester,
+  ) async {
     final repository = _FakeFleetRepository(
       () async => [_device()],
-      history: const [
-        FleetHistoryPoint(latitude: 30.04, longitude: 31.23),
-        FleetHistoryPoint(latitude: 30.05, longitude: 31.24),
+      historyDays: [DateTime.utc(2026, 11, 11), DateTime.utc(2026, 11, 10)],
+      history: [
+        FleetHistoryPoint(
+          latitude: 30.04,
+          longitude: 31.23,
+          recordedAt: DateTime.utc(2026, 11, 10, 1),
+        ),
+        FleetHistoryPoint(
+          latitude: 30.05,
+          longitude: 31.24,
+          recordedAt: DateTime.utc(2026, 11, 10, 23),
+        ),
       ],
     );
     await tester.pumpWidget(MaterialApp(home: _fleetMap(repository)));
@@ -189,14 +218,89 @@ void main() {
     await tester.tap(find.text('Truck 01'));
     await tester.pumpAndSettle();
 
+    expect(find.text('2026-11-11'), findsOneWidget);
+    expect(find.byTooltip('Play selected day'), findsOneWidget);
+    expect(repository.historyRequests, 0);
+    expect(tester.widget<GoogleMap>(find.byType(GoogleMap)).polylines, isEmpty);
+
+    final dayDropdown = tester.widget<DropdownButton<DateTime>>(
+      find.byType(DropdownButton<DateTime>),
+    );
+    dayDropdown.onChanged!(DateTime.utc(2026, 11, 10));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Play selected day'));
+    await tester.pump();
+
     final map = tester.widget<GoogleMap>(find.byType(GoogleMap));
+    expect(repository.historyRequests, 1);
+    expect(repository.requestedHistoryFrom, DateTime.utc(2026, 11, 10));
+    expect(
+      repository.requestedHistoryTo,
+      DateTime.utc(2026, 11, 10, 23, 59, 59, 999),
+    );
     expect(map.polylines.single.points, const [
       LatLng(30.04, 31.23),
       LatLng(30.05, 31.24),
     ]);
-    expect(
-      map.markers.map((marker) => marker.markerId.value),
-      containsAll(['history-start', 'history-end']),
+    expect(map.markers.map((marker) => marker.markerId.value), [
+      'history-playback-position',
+    ]);
+    expect(find.text('Vehicles'), findsNothing);
+    expect(find.byType(Slider), findsOneWidget);
+
+    var slider = tester.widget<Slider>(find.byType(Slider));
+    slider.onChangeStart?.call(slider.value);
+    slider.onChanged!(0.5);
+    await tester.pump();
+    final halfwayMarker = tester
+        .widget<GoogleMap>(find.byType(GoogleMap))
+        .markers
+        .single;
+    expect(halfwayMarker.position, const LatLng(30.045, 31.235));
+
+    slider = tester.widget<Slider>(find.byType(Slider));
+    slider.onChanged!(1);
+    slider.onChangeEnd!(1);
+    await tester.pumpAndSettle();
+
+    final cubit = BlocProvider.of<FleetMapCubit>(
+      tester.element(find.byType(FleetMapPage)),
     );
+    expect(cubit.state.historyPlaybackDeviceId, isNull);
+    expect(cubit.state.historyPoints, isEmpty);
+    final liveMap = tester.widget<GoogleMap>(find.byType(GoogleMap));
+    expect(liveMap.polylines, isEmpty);
+    expect(liveMap.markers.map((marker) => marker.markerId.value), [
+      'TRK-0001',
+    ]);
+    expect(find.byType(Slider), findsNothing);
+    expect(find.byTooltip('Play selected day'), findsOneWidget);
+  });
+
+  testWidgets('history playback returns to live tracking when it finishes', (
+    tester,
+  ) async {
+    final repository = _FakeFleetRepository(
+      () async => [_device()],
+      historyDays: [DateTime.utc(2026, 11, 10)],
+      history: const [
+        FleetHistoryPoint(latitude: 30.04, longitude: 31.23),
+        FleetHistoryPoint(latitude: 30.05, longitude: 31.24),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp(home: _fleetMap(repository)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Truck 01'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Play selected day'));
+    await tester.pump();
+
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+
+    final map = tester.widget<GoogleMap>(find.byType(GoogleMap));
+    expect(map.polylines, isEmpty);
+    expect(map.markers.map((marker) => marker.markerId.value), ['TRK-0001']);
+    expect(find.byTooltip('Play selected day'), findsOneWidget);
   });
 }

@@ -10,17 +10,22 @@ import 'package:client/src/features/fleet/domain/repositories/fleet_repository.d
 import 'package:client/src/features/fleet/domain/repositories/telemetry_repository.dart';
 import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_devices.dart';
 import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_history.dart';
+import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_history_days.dart';
 import 'package:client/src/features/fleet/domain/use_cases/observe_tracker.dart';
 import 'package:client/src/features/fleet/presentation/cubit/fleet_map_cubit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FleetRepository implements FleetRepository {
-  _FleetRepository({this.devices = const []});
+  _FleetRepository({this.devices = const [], this.historyDays = const []});
 
   final List<FleetDevice> devices;
+  final List<DateTime> historyDays;
 
   @override
   Future<List<FleetDevice>> fetchDevices() async => devices;
+
+  @override
+  Future<List<DateTime>> fetchHistoryDays(String deviceId) async => historyDays;
 
   @override
   Future<List<FleetHistoryPoint>> fetchHistory(
@@ -59,6 +64,7 @@ FleetMapCubit _createCubit(
 ) => FleetMapCubit(
   FetchFleetDevices(fleetRepository),
   FetchFleetHistory(fleetRepository),
+  FetchFleetHistoryDays(fleetRepository),
   ObserveTracker(telemetryRepository),
 );
 
@@ -89,6 +95,28 @@ void main() {
     );
     await cubit.close();
   });
+
+  test(
+    'loads available days when focusing and selects the newest day',
+    () async {
+      final newestDay = DateTime.utc(2026, 11, 10);
+      final cubit = _createCubit(
+        _FleetRepository(
+          devices: [_device()],
+          historyDays: [newestDay, DateTime.utc(2026, 11, 8)],
+        ),
+        _TelemetryRepository(),
+      );
+      await cubit.loadDevices(initial: true);
+
+      await cubit.focusVehicle(cubit.state.vehicles['TRK-1']!);
+
+      expect(cubit.state.historyDays, [newestDay, DateTime.utc(2026, 11, 8)]);
+      expect(cubit.state.selectedHistoryDay, newestDay);
+      expect(cubit.state.isLoadingHistoryDays, isFalse);
+      await cubit.close();
+    },
+  );
 
   test('applies live telemetry and disposes its subscription', () async {
     final telemetryRepository = _TelemetryRepository();

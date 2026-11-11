@@ -26,6 +26,28 @@ class TrackerRemoteDataSource {
     return (body['data'] as List).map(FleetDeviceModel.fromJson).toList();
   }
 
+  Future<List<DateTime>> fetchHistoryDays(String deviceId) async {
+    final response = await _dio.get<Object?>(
+      '/api/devices/${Uri.encodeComponent(deviceId)}/history/days',
+    );
+    final body = response.data;
+    if (body is! Map || body['data'] is! List) {
+      throw const FormatException(
+        'History days response has an invalid format.',
+      );
+    }
+    return (body['data'] as List).map((value) {
+      if (value is! String || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) {
+        throw const FormatException('History day has an invalid format.');
+      }
+      final parsed = DateTime.tryParse(value);
+      if (parsed == null) {
+        throw const FormatException('History day has an invalid date.');
+      }
+      return DateTime.utc(parsed.year, parsed.month, parsed.day);
+    }).toList();
+  }
+
   Future<List<FleetHistoryPointModel>> fetchHistory(
     String deviceId, {
     required DateTime from,

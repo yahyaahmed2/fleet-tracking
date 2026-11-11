@@ -15,6 +15,10 @@ class FleetRepositoryImpl implements FleetRepository {
           .toList();
 
   @override
+  Future<List<DateTime>> fetchHistoryDays(String deviceId) =>
+      _remoteDataSource.fetchHistoryDays(deviceId);
+
+  @override
   Future<List<FleetHistoryPoint>> fetchHistory(
     String deviceId, {
     required DateTime from,

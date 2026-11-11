@@ -35,6 +35,36 @@ export function buildTelemetryHistoryFilter(deviceId, from, to) {
         recordedAt: { $gte: from, $lte: to }
     };
 }
+export function buildTelemetryHistoryDaysPipeline(deviceId) {
+    return [
+        { $match: { deviceId } },
+        {
+            $addFields: {
+                normalizedRecordedAt: {
+                    $convert: {
+                        input: "$recordedAt",
+                        to: "date",
+                        onError: null,
+                        onNull: null
+                    }
+                }
+            }
+        },
+        { $match: { normalizedRecordedAt: { $ne: null } } },
+        {
+            $group: {
+                _id: {
+                    $dateToString: {
+                        date: "$normalizedRecordedAt",
+                        format: "%Y-%m-%d",
+                        timezone: "UTC"
+                    }
+                }
+            }
+        },
+        { $sort: { _id: -1 } }
+    ];
+}
 export function isMongoConnected() {
     return mongoose.connection.readyState === 1;
 }
@@ -91,11 +121,35 @@ export async function saveTelemetry(telemetry) {
     console.log(`Saved telemetry and updated device state for ${telemetry.deviceId}`);
 }
 export async function getTelemetryHistory(deviceId, from, to, skip, limit) {
-    return TelemetryModel.find(buildTelemetryHistoryFilter(deviceId, from, to))
-        .sort({ recordedAt: 1, _id: 1 })
-        .skip(skip)
-        .limit(limit)
-        .lean();
+    return TelemetryModel.aggregate([
+        { $match: { deviceId } },
+        {
+            $addFields: {
+                normalizedRecordedAt: {
+                    $convert: {
+                        input: "$recordedAt",
+                        to: "date",
+                        onError: null,
+                        onNull: null
+                    }
+                }
+            }
+        },
+        {
+            $match: {
+                normalizedRecordedAt: { $gte: from, $lte: to }
+            }
+        },
+        { $sort: { normalizedRecordedAt: 1, _id: 1 } },
+        { $skip: skip },
+        { $limit: limit },
+        { $set: { recordedAt: "$normalizedRecordedAt" } },
+        { $unset: "normalizedRecordedAt" }
+    ]);
+}
+export async function getTelemetryHistoryDays(deviceId) {
+    const days = await TelemetryModel.aggregate(buildTelemetryHistoryDaysPipeline(deviceId));
+    return days.map(({ _id }) => _id);
 }
 export async function getDevices() {
     return DeviceModel.find({}, { name: 1, lastPosition: 1, lastSeenAt: 1 })
