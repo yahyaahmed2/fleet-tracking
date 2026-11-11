@@ -13,7 +13,7 @@ import '../../domain/use_cases/observe_tracker.dart';
 import 'fleet_map_state.dart';
 
 class FleetMapCubit extends Cubit<FleetMapState> {
-  static const Duration _playbackDuration = Duration(seconds: 30);
+  static const Duration _playbackDuration = Duration(seconds: 1000);
   static const Duration _playbackTick = Duration(milliseconds: 100);
 
   FleetMapCubit(
@@ -231,6 +231,11 @@ class FleetMapCubit extends Cubit<FleetMapState> {
     emit(state.copyWith(historyPlaybackProgress: nextProgress));
   }
 
+  void setHistoryPlaybackSpeed(double speed) {
+    if (isClosed || !const [0.5, 1, 2, 4, 8].contains(speed)) return;
+    emit(state.copyWith(historyPlaybackSpeed: speed));
+  }
+
   void exitHistoryPlayback() {
     if (isClosed) return;
     _playbackTimer?.cancel();
@@ -257,7 +262,9 @@ class FleetMapCubit extends Cubit<FleetMapState> {
       }
       final nextProgress =
           state.historyPlaybackProgress +
-          _playbackTick.inMicroseconds / _playbackDuration.inMicroseconds;
+          _playbackTick.inMicroseconds /
+              _playbackDuration.inMicroseconds *
+              state.historyPlaybackSpeed;
       if (nextProgress >= 1) {
         exitHistoryPlayback();
         return;

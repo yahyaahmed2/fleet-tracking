@@ -49,7 +49,19 @@ class _FleetMapPageState extends State<FleetMapPage> {
         state.historyPoints.isNotEmpty &&
         _fittedPlaybackDeviceId != playbackDeviceId) {
       _fittedPlaybackDeviceId = playbackDeviceId;
-      unawaited(_fitHistoryRoute(state.historyPoints));
+      unawaited(
+        _moveCameraTo(
+          _playbackPosition(
+            state.historyPoints,
+            state.historyPlaybackProgress,
+          ),
+          zoom: 15,
+        ),
+      );
+    } else if (playbackDeviceId != null &&
+        state.historyPoints.isNotEmpty &&
+        _fittedPlaybackDeviceId == playbackDeviceId) {
+      unawaited(_followHistoryPlayback(state));
     }
     if (previousPlaybackDeviceId != null && playbackDeviceId == null) {
       final vehicle = state.vehicle(
@@ -201,34 +213,15 @@ class _FleetMapPageState extends State<FleetMapPage> {
     await mapController.animateCamera(update);
   }
 
-  Future<void> _fitHistoryRoute(List<FleetHistoryPoint> points) async {
+  Future<void> _followHistoryPlayback(FleetMapState state) async {
     final mapController = _mapController;
-    if (mapController == null || points.isEmpty) return;
-    var minLatitude = points.first.latitude;
-    var maxLatitude = minLatitude;
-    var minLongitude = points.first.longitude;
-    var maxLongitude = minLongitude;
-    for (final point in points.skip(1)) {
-      minLatitude = minLatitude < point.latitude ? minLatitude : point.latitude;
-      maxLatitude = maxLatitude > point.latitude ? maxLatitude : point.latitude;
-      minLongitude = minLongitude < point.longitude
-          ? minLongitude
-          : point.longitude;
-      maxLongitude = maxLongitude > point.longitude
-          ? maxLongitude
-          : point.longitude;
-    }
-    if (minLatitude == maxLatitude && minLongitude == maxLongitude) {
-      await _moveCameraTo(LatLng(minLatitude, minLongitude), zoom: 15);
-      return;
-    }
-    await mapController.animateCamera(
-      CameraUpdate.newLatLngBounds(
-        LatLngBounds(
-          southwest: LatLng(minLatitude, minLongitude),
-          northeast: LatLng(maxLatitude, maxLongitude),
+    if (mapController == null || state.historyPoints.isEmpty) return;
+    await mapController.moveCamera(
+      CameraUpdate.newLatLng(
+        _playbackPosition(
+          state.historyPoints,
+          state.historyPlaybackProgress,
         ),
-        72,
       ),
     );
   }
@@ -268,7 +261,15 @@ class _FleetMapPageState extends State<FleetMapPage> {
               onMapCreated: (controller) {
                 _mapController = controller;
                 if (isHistoryPlayback && state.historyPoints.isNotEmpty) {
-                  unawaited(_fitHistoryRoute(state.historyPoints));
+                  unawaited(
+                    _moveCameraTo(
+                      _playbackPosition(
+                        state.historyPoints,
+                        state.historyPlaybackProgress,
+                      ),
+                      zoom: 15,
+                    ),
+                  );
                 } else if (!isHistoryPlayback) {
                   final vehicle = state.vehicle(
                     state.followDeviceId ?? state.selectedDeviceId,
@@ -355,6 +356,7 @@ class _FleetMapPageState extends State<FleetMapPage> {
                 progress: state.historyPlaybackProgress,
                 isLoading: state.isLoadingHistory,
                 isPlaying: state.isHistoryPlaying,
+                playbackSpeed: state.historyPlaybackSpeed,
                 hasPoints: state.historyPoints.isNotEmpty,
                 startTime: state.historyPoints.firstOrNull?.recordedAt,
                 currentTime: _playbackTimeAt(
@@ -371,6 +373,9 @@ class _FleetMapPageState extends State<FleetMapPage> {
                     cubit.resumeHistoryPlayback();
                   }
                 },
+                onPlaybackSpeedChanged: context
+                    .read<FleetMapCubit>()
+                    .setHistoryPlaybackSpeed,
                 onSeekStart: context.read<FleetMapCubit>().pauseHistoryPlayback,
                 onSeek: context.read<FleetMapCubit>().seekHistoryPlayback,
                 onSeekEnd: (_) =>

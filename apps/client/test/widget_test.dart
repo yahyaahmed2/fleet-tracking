@@ -277,6 +277,53 @@ void main() {
     expect(find.byTooltip('Play selected day'), findsOneWidget);
   });
 
+  testWidgets('playback speed changes timeline advancement', (tester) async {
+    final repository = _FakeFleetRepository(
+      () async => [_device()],
+      historyDays: [DateTime.utc(2026, 11, 10)],
+      history: const [
+        FleetHistoryPoint(latitude: 30.04, longitude: 31.23),
+        FleetHistoryPoint(latitude: 30.05, longitude: 31.24),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp(home: _fleetMap(repository)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Truck 01'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Play selected day'));
+    await tester.pump();
+
+    final speedMenu = tester.widget<PopupMenuButton<double>>(
+      find.byType(PopupMenuButton<double>),
+    );
+    expect(
+      speedMenu
+          .itemBuilder(tester.element(find.byType(PopupMenuButton<double>)))
+          .map((item) => (item as PopupMenuItem<double>).value),
+      contains(4.0),
+    );
+    final initialProgress = tester.widget<Slider>(find.byType(Slider)).value;
+    for (var tick = 0; tick < 5; tick++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    final normalProgress = tester.widget<Slider>(find.byType(Slider)).value;
+    speedMenu.onSelected!(4);
+    await tester.pump();
+    final cubit = BlocProvider.of<FleetMapCubit>(
+      tester.element(find.byType(FleetMapPage)),
+    );
+    expect(cubit.state.historyPlaybackSpeed, 4);
+    for (var tick = 0; tick < 5; tick++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    final fasterProgress = tester.widget<Slider>(find.byType(Slider)).value;
+    expect(
+      fasterProgress - normalProgress,
+      closeTo((normalProgress - initialProgress) * 4, 0.0002),
+    );
+  });
+
   testWidgets('history playback returns to live tracking when it finishes', (
     tester,
   ) async {
@@ -295,7 +342,13 @@ void main() {
     await tester.tap(find.byTooltip('Play selected day'));
     await tester.pump();
 
-    await tester.pump(const Duration(seconds: 30));
+    var slider = tester.widget<Slider>(find.byType(Slider));
+    slider.onChangeStart?.call(slider.value);
+    slider.onChanged!(0.9995);
+    slider.onChangeEnd!(0.9995);
+    for (var tick = 0; tick < 10; tick++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     await tester.pumpAndSettle();
 
     final map = tester.widget<GoogleMap>(find.byType(GoogleMap));

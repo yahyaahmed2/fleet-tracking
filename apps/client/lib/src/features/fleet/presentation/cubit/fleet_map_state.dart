@@ -17,6 +17,7 @@ class FleetMapState extends Equatable {
     this.isLoadingHistory = false,
     this.isHistoryPlaying = false,
     this.historyPlaybackProgress = 0,
+    this.historyPlaybackSpeed = 1,
     this.selectedHistoryDay,
     this.isLoadingHistoryDays = false,
     this.searchQuery = '',
@@ -39,6 +40,7 @@ class FleetMapState extends Equatable {
   final bool isLoadingHistory;
   final bool isHistoryPlaying;
   final double historyPlaybackProgress;
+  final double historyPlaybackSpeed;
   final DateTime? selectedHistoryDay;
   final bool isLoadingHistoryDays;
   final String searchQuery;
@@ -83,6 +85,7 @@ class FleetMapState extends Equatable {
     bool? isLoadingHistory,
     bool? isHistoryPlaying,
     double? historyPlaybackProgress,
+    double? historyPlaybackSpeed,
     DateTime? selectedHistoryDay,
     bool clearSelectedHistoryDay = false,
     bool? isLoadingHistoryDays,
@@ -110,6 +113,7 @@ class FleetMapState extends Equatable {
     isHistoryPlaying: isHistoryPlaying ?? this.isHistoryPlaying,
     historyPlaybackProgress:
         historyPlaybackProgress ?? this.historyPlaybackProgress,
+    historyPlaybackSpeed: historyPlaybackSpeed ?? this.historyPlaybackSpeed,
     selectedHistoryDay: clearSelectedHistoryDay
         ? null
         : selectedHistoryDay ?? this.selectedHistoryDay,
@@ -138,6 +142,7 @@ class FleetMapState extends Equatable {
     isLoadingHistory,
     isHistoryPlaying,
     historyPlaybackProgress,
+    historyPlaybackSpeed,
     selectedHistoryDay,
     isLoadingHistoryDays,
     searchQuery,

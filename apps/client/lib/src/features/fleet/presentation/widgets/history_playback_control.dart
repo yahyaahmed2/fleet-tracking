@@ -8,12 +8,14 @@ class HistoryPlaybackControl extends StatelessWidget {
     required this.progress,
     required this.isLoading,
     required this.isPlaying,
+    required this.playbackSpeed,
     required this.hasPoints,
     required this.startTime,
     required this.currentTime,
     required this.endTime,
     required this.onExit,
     required this.onTogglePlayback,
+    required this.onPlaybackSpeedChanged,
     required this.onSeekStart,
     required this.onSeek,
     required this.onSeekEnd,
@@ -24,12 +26,14 @@ class HistoryPlaybackControl extends StatelessWidget {
   final double progress;
   final bool isLoading;
   final bool isPlaying;
+  final double playbackSpeed;
   final bool hasPoints;
   final DateTime? startTime;
   final DateTime? currentTime;
   final DateTime? endTime;
   final VoidCallback onExit;
   final VoidCallback onTogglePlayback;
+  final ValueChanged<double> onPlaybackSpeedChanged;
   final VoidCallback onSeekStart;
   final ValueChanged<double> onSeek;
   final ValueChanged<double> onSeekEnd;
@@ -95,6 +99,29 @@ class HistoryPlaybackControl extends StatelessWidget {
                     tooltip: isPlaying ? 'Pause playback' : 'Resume playback',
                     onPressed: onTogglePlayback,
                     icon: Icon(isPlaying ? Icons.pause : Icons.play_arrow),
+                  ),
+                  PopupMenuButton<double>(
+                    tooltip: 'Playback speed',
+                    initialValue: playbackSpeed,
+                    onSelected: onPlaybackSpeedChanged,
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(value: 0.5, child: Text('0.5×')),
+                      PopupMenuItem(value: 1, child: Text('1×')),
+                      PopupMenuItem(value: 2, child: Text('2×')),
+                      PopupMenuItem(value: 4, child: Text('4×')),
+                      PopupMenuItem(value: 8, child: Text('8×')),
+                    ],
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.speed, size: 20),
+                          const SizedBox(width: 4),
+                          Text('$playbackSpeed×'),
+                        ],
+                      ),
+                    ),
                   ),
                   Expanded(
                     child: Slider(
