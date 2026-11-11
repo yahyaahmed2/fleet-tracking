@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../models/vehicle_telemetry.dart';
+import '../../domain/entities/vehicle_telemetry.dart';
 
 class FleetPanel extends StatelessWidget {
   const FleetPanel({

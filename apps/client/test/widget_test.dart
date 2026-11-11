@@ -1,13 +1,25 @@
 import 'dart:async';
 
 import 'package:client/main.dart';
-import 'package:client/tracker_api.dart';
+import 'package:client/src/features/fleet/domain/entities/fleet_device.dart';
+import 'package:client/src/features/fleet/domain/entities/fleet_history_point.dart';
+import 'package:client/src/features/fleet/domain/entities/geo_point.dart';
+import 'package:client/src/features/fleet/domain/entities/telemetry_update.dart';
+import 'package:client/src/features/fleet/domain/entities/tracker_connection_status.dart';
+import 'package:client/src/features/fleet/domain/repositories/fleet_repository.dart';
+import 'package:client/src/features/fleet/domain/repositories/telemetry_repository.dart';
+import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_devices.dart';
+import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_history.dart';
+import 'package:client/src/features/fleet/domain/use_cases/observe_tracker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-class _FakeTrackerApi implements TrackerApi {
-  _FakeTrackerApi(this.fetch, {this.history = const []});
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_cubit.dart';
+
+class _FakeFleetRepository implements FleetRepository {
+  _FakeFleetRepository(this.fetch, {this.history = const []});
 
   final Future<List<FleetDevice>> Function() fetch;
   final List<FleetHistoryPoint> history;
@@ -24,19 +36,43 @@ class _FakeTrackerApi implements TrackerApi {
   }) async => history;
 }
 
+class _FakeTelemetryRepository implements TelemetryRepository {
+  @override
+  Stream<TelemetryUpdate> get telemetryUpdates => const Stream.empty();
+
+  @override
+  Stream<TrackerConnectionStatus> get connectionStatuses =>
+      const Stream.empty();
+
+  @override
+  void connect() {}
+
+  @override
+  Future<void> dispose() async {}
+}
+
+FleetMapCubit _cubit(FleetRepository repository) => FleetMapCubit(
+  FetchFleetDevices(repository),
+  FetchFleetHistory(repository),
+  ObserveTracker(_FakeTelemetryRepository()),
+);
+
+Widget _fleetMap(FleetRepository repository) => BlocProvider(
+  create: (_) => _cubit(repository)..initialize(),
+  child: const FleetMapPage(socketUrl: 'http://localhost:3000'),
+);
+
 FleetDevice _device() => FleetDevice(
   id: 'TRK-0001',
   name: 'Truck 01',
-  latitude: 30.0444,
-  longitude: 31.2357,
+  position: const GeoPoint(latitude: 30.0444, longitude: 31.2357),
   lastSeenAt: DateTime.parse('2026-11-05T09:15:02Z'),
 );
 
 FleetDevice _secondDevice() => FleetDevice(
   id: 'TRK-0002',
   name: 'Van 02',
-  latitude: 30.1,
-  longitude: 31.3,
+  position: const GeoPoint(latitude: 30.1, longitude: 31.3),
   lastSeenAt: DateTime.parse('2026-11-05T09:15:02Z'),
 );
 
@@ -46,12 +82,7 @@ void main() {
   ) async {
     final response = Completer<List<FleetDevice>>();
     await tester.pumpWidget(
-      MaterialApp(
-        home: FleetMapPage(
-          api: _FakeTrackerApi(() => response.future),
-          enableSocket: false,
-        ),
-      ),
+      MaterialApp(home: _fleetMap(_FakeFleetRepository(() => response.future))),
     );
 
     expect(find.text('FLEET LIVE'), findsOneWidget);
@@ -70,13 +101,12 @@ void main() {
     var attempts = 0;
     await tester.pumpWidget(
       MaterialApp(
-        home: FleetMapPage(
-          api: _FakeTrackerApi(() async {
+        home: _fleetMap(
+          _FakeFleetRepository(() async {
             attempts++;
             if (attempts == 1) throw Exception('service unavailable');
             return [_device()];
           }),
-          enableSocket: false,
         ),
       ),
     );
@@ -98,9 +128,8 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: FleetMapPage(
-          api: _FakeTrackerApi(() async => [_device(), _secondDevice()]),
-          enableSocket: false,
+        home: _fleetMap(
+          _FakeFleetRepository(() async => [_device(), _secondDevice()]),
         ),
       ),
     );
@@ -132,10 +161,7 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: FleetMapPage(
-          api: _FakeTrackerApi(() async => [_device()]),
-          enableSocket: false,
-        ),
+        home: _fleetMap(_FakeFleetRepository(() async => [_device()])),
       ),
     );
     await tester.pumpAndSettle();
@@ -150,16 +176,14 @@ void main() {
   });
 
   testWidgets('selecting a vehicle draws its history route', (tester) async {
-    final api = _FakeTrackerApi(
+    final repository = _FakeFleetRepository(
       () async => [_device()],
       history: const [
         FleetHistoryPoint(latitude: 30.04, longitude: 31.23),
         FleetHistoryPoint(latitude: 30.05, longitude: 31.24),
       ],
     );
-    await tester.pumpWidget(
-      MaterialApp(home: FleetMapPage(api: api, enableSocket: false)),
-    );
+    await tester.pumpWidget(MaterialApp(home: _fleetMap(repository)));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Truck 01'));

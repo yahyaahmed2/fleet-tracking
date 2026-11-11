@@ -5,11 +5,12 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "type": "chrome",
+            "name": "Flutter client (Web)",
+            "type": "dart",
             "request": "launch",
-            "name": "Launch Chrome against localhost",
-            "url": "http://localhost:8080",
-            "webRoot": "${workspaceFolder}"
+            "cwd": "${workspaceFolder}/apps/client",
+            "program": "${workspaceFolder}/apps/client/lib/main.dart",
+            "deviceId": "chrome"
         }
     ]
 }
