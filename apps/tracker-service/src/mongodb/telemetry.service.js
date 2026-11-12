@@ -67,8 +67,8 @@ export async function saveTelemetry(telemetry) {
     await DeviceModel.updateOne({ _id: telemetry.deviceId }, [
         {
             $set: {
-                name: `Truck ${truckNumber}`,
-                imei: telemetry.imei,
+                name: { $ifNull: ["$name", `Truck ${truckNumber}`] },
+                imei: { $ifNull: ["$imei", telemetry.imei] },
                 lastSeenAt: {
                     $cond: [isNewer, recordedAt, { $toDate: "$lastSeenAt" }]
                 },

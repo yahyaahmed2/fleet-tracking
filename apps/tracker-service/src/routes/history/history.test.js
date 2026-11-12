@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildTelemetryHistoryDaysPipeline, buildTelemetryHistoryFilter } from "../mongodb/index.js";
+import { buildTelemetryHistoryDaysPipeline, buildTelemetryHistoryFilter } from "../../mongodb/index.js";
 import { createHistoryDaysHandler, createHistoryHandler, parseHistoryParams } from "./history.js";
 function makeResponse() {
     let statusCode = 200;
