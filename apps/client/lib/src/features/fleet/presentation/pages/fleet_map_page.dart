@@ -51,10 +51,7 @@ class _FleetMapPageState extends State<FleetMapPage> {
       _fittedPlaybackDeviceId = playbackDeviceId;
       unawaited(
         _moveCameraTo(
-          _playbackPosition(
-            state.historyPoints,
-            state.historyPlaybackProgress,
-          ),
+          _playbackPosition(state.historyPoints, state.historyPlaybackProgress),
           zoom: 15,
         ),
       );
@@ -218,10 +215,7 @@ class _FleetMapPageState extends State<FleetMapPage> {
     if (mapController == null || state.historyPoints.isEmpty) return;
     await mapController.moveCamera(
       CameraUpdate.newLatLng(
-        _playbackPosition(
-          state.historyPoints,
-          state.historyPlaybackProgress,
-        ),
+        _playbackPosition(state.historyPoints, state.historyPlaybackProgress),
       ),
     );
   }
