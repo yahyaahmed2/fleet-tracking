@@ -1,0 +1,48 @@
+import { TelemetrySchema } from "@fleet/shared";
+import { isDuplicateMessageError, saveTelemetry } from "../mongodb/index.js";
+import { broadcastTelemetryUpdate } from "../sockets/index.js";
+import { sendToDeadLetterQueue } from "./publisher.js";
+
+export function createTelemetryMessageHandler(channel, dependencies = {}) {
+    const persistTelemetry = dependencies.saveTelemetry ?? saveTelemetry;
+    const broadcastUpdate = dependencies.broadcastTelemetryUpdate ?? broadcastTelemetryUpdate;
+    const isDuplicate = dependencies.isDuplicateMessageError ?? isDuplicateMessageError;
+    const sendToDlq = dependencies.sendToDeadLetterQueue ?? ((message, reason) => sendToDeadLetterQueue(channel, message, reason));
+    
+    return async (msg) => {
+        if (msg === null) {
+            return;
+        }
+        try {
+            let rawData;
+            try {
+                rawData = JSON.parse(msg.content.toString());
+            }
+            catch (error) {
+                console.error("Invalid JSON telemetry payload:", error);
+                await sendToDlq(msg, "invalid-json");
+                channel.ack(msg);
+                return;
+            }
+            const validationResult = TelemetrySchema.safeParse(rawData);
+            if (!validationResult.success) {
+                console.error("Invalid telemetry payload:", validationResult.error.format());
+                await sendToDlq(msg, "schema-validation-failed");
+                channel.ack(msg);
+                return;
+            }
+            await persistTelemetry(validationResult.data);
+            broadcastUpdate(validationResult.data);
+            channel.ack(msg);
+        }
+        catch (error) {
+            if (isDuplicate(error)) {
+                console.warn("Duplicate telemetry message; acknowledging it.");
+                channel.ack(msg);
+                return;
+            }
+            console.error("Error processing message:", error);
+            channel.nack(msg, false, true);
+        }
+    };
+}
