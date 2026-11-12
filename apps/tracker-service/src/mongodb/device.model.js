@@ -1,0 +1,19 @@
+import mongoose from "mongoose";
+
+const DeviceSchema = new mongoose.Schema({
+    _id: { type: String, required: true },
+    name: { type: String, required: true },
+    imei: { type: String, required: true },
+    lastSeenAt: { type: Date, required: true },
+    lastPosition: {
+        type: { type: String, enum: ["Point"], required: true },
+        coordinates: { type: [Number], required: true }
+    },
+    speed: { type: Number, required: true },
+    heading: { type: Number, required: true },
+    ignition: { type: Boolean, required: true }
+}, { timestamps: true });
+
+DeviceSchema.index({ lastPosition: "2dsphere" });
+
+export const DeviceModel = mongoose.model("Device", DeviceSchema);
