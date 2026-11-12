@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { getDevices } from "../mongodb/index.js";
+import { getDevices } from "../../mongodb/index.js";
 export const devicesRouter = Router();
 devicesRouter.get("/devices", async (_request, response) => {
     try {
