@@ -127,12 +127,19 @@ Copy-Item apps\simulator\.env.example apps\simulator\.env
 Copy-Item apps\tracker-service\.env.example apps\tracker-service\.env
 ```
 
-These example URLs use Compose service names (`rabbitmq` and `mongodb`) and are
-intended for containers. For local Node.js development, use `localhost` in the
-URLs instead. The local `dev` and migration scripts load each app's `.env`
-file with Node's `--env-file` option. This local Compose setup uses RabbitMQ's
-`guest` / `guest` account and disables its loopback-only restriction so
-containers can connect.
+These `.env` examples use Compose service names (`rabbitmq` and `mongodb`) and
+are intended for containers. For local Node.js development, add the optional
+host-specific overrides:
+
+```powershell
+Copy-Item apps\simulator\.env.local.example apps\simulator\.env.local
+Copy-Item apps\tracker-service\.env.local.example apps\tracker-service\.env.local
+```
+
+The local `dev` and migration scripts load `.env.local` after `.env`, so its
+`localhost` URLs override the Compose hostnames. This local Compose setup uses
+RabbitMQ's `guest` / `guest` account and disables its loopback-only restriction
+so containers can connect.
 This is for isolated local development only; do not expose this broker outside
 your development machine or network.
 
