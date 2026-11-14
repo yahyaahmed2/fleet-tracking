@@ -1,6 +1,6 @@
 import { TelemetrySchema } from "@fleet/shared";
-import { isDuplicateMessageError, saveTelemetry } from "../mongodb/index.js";
-import { broadcastTelemetryUpdate } from "../sockets/index.js";
+import { isDuplicateMessageError, saveTelemetry } from "../../services/telemetry.service.js";
+import { broadcastTelemetryUpdate } from "../../sockets/socketServer.js";
 import { sendToDeadLetterQueue } from "./publisher.js";
 
 export function createTelemetryMessageHandler(channel, dependencies = {}) {

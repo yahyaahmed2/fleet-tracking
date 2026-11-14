@@ -1,5 +1,5 @@
-import { TelemetryModel } from "./telemetry.model.js";
-import { DeviceModel } from "./device.model.js";
+import { TelemetryModel } from "../models/telemetry.model.js";
+import { DeviceModel } from "../models/device.model.js";
 
 export function buildTelemetryHistoryFilter(deviceId, from, to) {
     return {
@@ -37,12 +37,6 @@ export function buildTelemetryHistoryDaysPipeline(deviceId) {
         },
         { $sort: { _id: -1 } }
     ];
-}
-
-export async function migrateTimestampFields() {
-    const telemetryResult = await TelemetryModel.updateMany({ recordedAt: { $type: "string" } }, [{ $set: { recordedAt: { $toDate: "$recordedAt" } } }]);
-    const deviceResult = await DeviceModel.updateMany({ lastSeenAt: { $type: "string" } }, [{ $set: { lastSeenAt: { $toDate: "$lastSeenAt" } } }]);
-    return { telemetry: telemetryResult.modifiedCount, devices: deviceResult.modifiedCount };
 }
 
 export function isDuplicateMessageError(error) {
@@ -119,10 +113,4 @@ export async function getTelemetryHistory(deviceId, from, to, skip, limit) {
 export async function getTelemetryHistoryDays(deviceId) {
     const days = await TelemetryModel.aggregate(buildTelemetryHistoryDaysPipeline(deviceId));
     return days.map(({ _id }) => _id);
-}
-
-export async function getDevices() {
-    return DeviceModel.find({}, { name: 1, lastPosition: 1, lastSeenAt: 1 })
-        .sort({ _id: 1 })
-        .lean();
 }

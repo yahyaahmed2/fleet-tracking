@@ -7,7 +7,7 @@
     "dev": "node --env-file=.env --env-file-if-exists=.env.local src/index.js",
     "start": "node src/index.js",
     "test": "node --test",
-    "migrate:timestamps": "node --env-file=.env --env-file-if-exists=.env.local src/mongodb/migrate-timestamps.js"
+    "migrate:timestamps": "node --env-file=.env --env-file-if-exists=.env.local src/migrations/migrate-timestamps.js"
   },
   "dependencies": {
     "@fleet/shared": "file:../../packages/shared",

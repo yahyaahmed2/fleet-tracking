@@ -45,15 +45,29 @@ Monorepo architecture managed with standard package tooling:
 .
 ├── apps/
 │   ├── simulator/
-│   │   └── src/index.js
-│   ├── tracker-service/
 │   │   └── src/
 │   │       ├── index.js
-│   │       ├── rabbitmq/
-│   │       ├── mongodb/
+│   │       ├── config/
+│   │       ├── controllers/
+│   │       ├── models/
 │   │       ├── services/
+│   │       └── messaging/
+│   │           └── rabbitmq/
+│   ├── tracker-service/
+│   │   └── src/
+│   │       ├── app.js
+│   │       ├── index.js
+│   │       ├── config/
+│   │       ├── controllers/
+│   │       ├── models/
 │   │       ├── routes/
-│   │       └── sockets/
+│   │       ├── services/
+│   │       ├── messaging/
+│   │       │   └── rabbitmq/
+│   │       ├── migrations/
+│   │       ├── sockets/
+│   │       ├── tests/
+│   │       └── utils/
 │   └── client/           # Flutter application (Web & Mobile)
 ├── packages/
 │   └── shared/
@@ -61,6 +75,11 @@ Monorepo architecture managed with standard package tooling:
 ├── docker-compose.yml    # Infrastructure orchestration (RabbitMQ, MongoDB, Backends)
 └── README.md
 ```
+
+The tracker uses MVC-style controllers, models, and routes, with services
+handling application/data operations. The simulator follows the same separation
+for device state and orchestration. Neither backend has a views layer: the
+tracker serves JSON and Socket.IO, while the simulator publishes telemetry.
 
 ---
 

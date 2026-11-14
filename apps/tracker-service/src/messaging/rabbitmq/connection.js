@@ -1,5 +1,5 @@
 import amqp from "amqplib";
-import { RABBITMQ_URL, QUEUE_NAME, DLQ_QUEUE_NAME } from "./constants.js";
+import { RABBITMQ_URL, QUEUE_NAME, DLQ_QUEUE_NAME } from "../../config/rabbitmq.js";
 import { createTelemetryMessageHandler } from "./handler.js";
 
 let rabbitConnected = false;

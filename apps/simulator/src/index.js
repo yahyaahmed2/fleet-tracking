@@ -1,3 +1,3 @@
-import { startSimulator } from "./simulator.js";
+import { startSimulator } from "./controllers/simulator.controller.js";
 
 void startSimulator();

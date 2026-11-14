@@ -1,4 +1,4 @@
-import { DLQ_QUEUE_NAME } from "./constants.js";
+import { DLQ_QUEUE_NAME } from "../../config/rabbitmq.js";
 
 export function sendToDeadLetterQueue(channel, message, reason) {
     return new Promise((resolve, reject) => {

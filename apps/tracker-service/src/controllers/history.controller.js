@@ -1,5 +1,5 @@
-import { getTelemetryHistory, getTelemetryHistoryDays } from "../../mongodb/index.js";
-import { parseHistoryParams } from "./validators.js";
+import { getTelemetryHistory, getTelemetryHistoryDays } from "../services/telemetry.service.js";
+import { parseHistoryParams } from "../utils/historyParams.js";
 
 export function createHistoryHandler(fetchHistory = getTelemetryHistory) {
     return async (request, response) => {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createTelemetryMessageHandler } from "./index.js";
+import { createTelemetryMessageHandler } from "../messaging/rabbitmq/handler.js";
 const validPayload = {
     messageId: "3f1c2a9e-8b4d-4f7a-9c21-5e6d7a8b9c0d",
     deviceId: "TRK-0001",

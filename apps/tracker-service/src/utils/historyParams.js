@@ -1,4 +1,4 @@
-import { MAX_RANGE_MS, DEFAULT_PAGE, DEFAULT_LIMIT, MAX_LIMIT } from "./constants.js";
+import { MAX_RANGE_MS, DEFAULT_PAGE, DEFAULT_LIMIT, MAX_LIMIT } from "./historyParams.constants.js";
 
 function parseInteger(value, fallback) {
     if (value === undefined) {

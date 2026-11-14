@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { devicesRouter } from "./devices/devices.js";
-import { historyRouter } from "./history/history.js";
+import { devicesRouter } from "./devices.routes.js";
+import { historyRouter } from "./history.routes.js";
 export const apiRouter = Router();
 apiRouter.use(devicesRouter, historyRouter);

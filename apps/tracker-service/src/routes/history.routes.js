@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { createHistoryHandler, createHistoryDaysHandler } from "./history.handler.js";
+import { createHistoryHandler, createHistoryDaysHandler } from "../controllers/history.controller.js";
 
 export const historyRouter = Router();
 

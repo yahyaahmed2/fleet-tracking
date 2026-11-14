@@ -1,5 +1,5 @@
 import amqp from 'amqplib';
-import { RABBITMQ_URL, QUEUE_NAME } from './simulator_constants.js';
+import { RABBITMQ_URL, QUEUE_NAME } from '../../config/simulator.config.js';
 
 let channel = null;
 let reconnectTimer;
