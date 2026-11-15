@@ -1,11 +1,14 @@
 import { TelemetrySchema } from "@fleet/shared";
+import { evaluateGeofences } from "../../services/geofence-monitor.service.js";
 import { isDuplicateMessageError, saveTelemetry } from "../../services/telemetry.service.js";
-import { broadcastTelemetryUpdate } from "../../sockets/socketServer.js";
+import { broadcastGeofenceAlert, broadcastTelemetryUpdate } from "../../sockets/socketServer.js";
 import { sendToDeadLetterQueue } from "./publisher.js";
 
 export function createTelemetryMessageHandler(channel, dependencies = {}) {
     const persistTelemetry = dependencies.saveTelemetry ?? saveTelemetry;
     const broadcastUpdate = dependencies.broadcastTelemetryUpdate ?? broadcastTelemetryUpdate;
+    const evaluate = dependencies.evaluateGeofences ?? evaluateGeofences;
+    const broadcastAlert = dependencies.broadcastGeofenceAlert ?? broadcastGeofenceAlert;
     const isDuplicate = dependencies.isDuplicateMessageError ?? isDuplicateMessageError;
     const sendToDlq = dependencies.sendToDeadLetterQueue ?? ((message, reason) => sendToDeadLetterQueue(channel, message, reason));
     
@@ -13,6 +16,13 @@ export function createTelemetryMessageHandler(channel, dependencies = {}) {
         if (msg === null) {
             return;
         }
+        let telemetry;
+        const processGeofences = async () => {
+            const events = await evaluate(telemetry);
+            for (const event of events) {
+                broadcastAlert(event);
+            }
+        };
         try {
             let rawData;
             try {
@@ -31,14 +41,23 @@ export function createTelemetryMessageHandler(channel, dependencies = {}) {
                 channel.ack(msg);
                 return;
             }
-            await persistTelemetry(validationResult.data);
-            broadcastUpdate(validationResult.data);
+            telemetry = validationResult.data;
+            await persistTelemetry(telemetry);
+            await processGeofences();
+            broadcastUpdate(telemetry);
             channel.ack(msg);
         }
         catch (error) {
             if (isDuplicate(error)) {
                 console.warn("Duplicate telemetry message; acknowledging it.");
-                channel.ack(msg);
+                try {
+                    await processGeofences();
+                    channel.ack(msg);
+                }
+                catch (geofenceError) {
+                    console.error("Error processing geofence transitions for duplicate telemetry:", geofenceError);
+                    channel.nack(msg, false, true);
+                }
                 return;
             }
             console.error("Error processing message:", error);

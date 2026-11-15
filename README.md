@@ -127,6 +127,35 @@ tracker serves JSON and Socket.IO, while the simulator publishes telemetry.
 }
 ```
 
+### Geofences and Alerts
+
+Geofences are available under `/api/geofences`. Circle bodies use a center in
+latitude/longitude and a radius in meters:
+
+```json
+{
+  "name": "Main depot",
+  "type": "circle",
+  "center": { "lat": 30.0444, "lng": 31.2357 },
+  "radiusMeters": 500
+}
+```
+
+Polygon bodies use at least three `[longitude, latitude]` coordinates; the
+service closes the final edge automatically. Create, list, fetch, partially
+update, and delete zones with `POST /api/geofences`,
+`GET /api/geofences`, `GET /api/geofences/:id`, `PATCH /api/geofences/:id`,
+and `DELETE /api/geofences/:id`. Replace a zone's device assignments with
+`PUT /api/geofences/:id/devices` and a JSON body such as
+`{ "deviceIds": ["TRK-0001"] }`. Only existing devices can be assigned.
+
+Telemetry establishes each assigned device's initial inside/outside state;
+subsequent boundary transitions are persisted as `enter` or `leave` events.
+Read them from `GET /api/geofence-events`, optionally filtering by
+`deviceId`, `geofenceId`, or an inclusive `from`/`to` timestamp range, with
+`page` and `limit` pagination. Each persisted event is also emitted live over
+Socket.IO as `geofence:alert`.
+
 ---
 
 ## Getting Started

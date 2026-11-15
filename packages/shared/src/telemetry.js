@@ -7,8 +7,8 @@ export const TelemetrySchema = z.object({
   recordedAt: z.string().refine((value) => !Number.isNaN(Date.parse(value)), {
     message: 'recordedAt must be a valid ISO date string'
   }),
-  lat: z.number().finite(),
-  lng: z.number().finite(),
+  lat: z.number().min(-90).max(90).finite(),
+  lng: z.number().min(-180).max(180).finite(),
   speed: z.number().min(0).max(250).finite(),
   heading: z.number().min(0).max(360).finite(),
   ignition: z.boolean(),

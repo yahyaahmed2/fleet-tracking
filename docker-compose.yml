@@ -58,6 +58,8 @@ services:
       dockerfile: apps/simulator/Dockerfile
     env_file:
       - apps/simulator/.env
+    environment:
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
     depends_on:
       rabbitmq:
         condition: service_healthy
