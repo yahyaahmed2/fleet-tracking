@@ -10,7 +10,7 @@ An end-to-end, high-frequency fleet telematics platform built with Node.js, Rabb
 - **Geospatial Processing & Geofencing**: Real-time evaluation of circular and polygonal geofence boundaries (enter/leave detection) using stateful transition tracking to prevent false event triggers.
 - **Live Streaming & WebSockets**: Low-latency vehicle position updates and geofence alerts pushed via Socket.IO.
 - **Historical Trip Playback**: RESTful API for querying time-series location data (up to 24-hour ranges) with route scrubbing, variable speed playback, and stop markers.
-- **Cross-Platform Client**: Built with Flutter for Web and Mobile targeting Google Maps integration with smooth marker interpolation and follow-mode camera controls.
+- **Cross-Platform Client**: Built with Flutter for Web and Mobile with Google Maps geofence drawing and management, live enter/leave alerts, event-marked playback, smooth marker interpolation, and follow-mode camera controls.
 
 ---
 
