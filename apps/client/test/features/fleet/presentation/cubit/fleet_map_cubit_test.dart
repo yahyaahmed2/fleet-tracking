@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:client/src/features/fleet/domain/entities/fleet_device.dart';
+import 'package:client/src/features/fleet/domain/entities/fleet_geofence.dart';
 import 'package:client/src/features/fleet/domain/entities/fleet_history_point.dart';
 import 'package:client/src/features/fleet/domain/entities/geo_point.dart';
+import 'package:client/src/features/fleet/domain/entities/geofence_event.dart';
 import 'package:client/src/features/fleet/domain/entities/telemetry_update.dart';
 import 'package:client/src/features/fleet/domain/entities/tracker_connection_status.dart';
 import 'package:client/src/features/fleet/domain/entities/vehicle_telemetry.dart';
@@ -11,15 +13,25 @@ import 'package:client/src/features/fleet/domain/repositories/telemetry_reposito
 import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_devices.dart';
 import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_history.dart';
 import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_history_days.dart';
+import 'package:client/src/features/fleet/domain/use_cases/manage_fleet_geofences.dart';
 import 'package:client/src/features/fleet/domain/use_cases/observe_tracker.dart';
 import 'package:client/src/features/fleet/presentation/cubit/fleet_map_cubit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FleetRepository implements FleetRepository {
-  _FleetRepository({this.devices = const [], this.historyDays = const []});
+  _FleetRepository({
+    this.devices = const [],
+    this.historyDays = const [],
+    this.historyPoints = const [],
+    this.geofenceEvents = const [],
+    this.geofences = const [],
+  });
 
   final List<FleetDevice> devices;
   final List<DateTime> historyDays;
+  final List<FleetHistoryPoint> historyPoints;
+  final List<GeofenceEvent> geofenceEvents;
+  final List<FleetGeofence> geofences;
 
   @override
   Future<List<FleetDevice>> fetchDevices() async => devices;
@@ -33,16 +45,73 @@ class _FleetRepository implements FleetRepository {
     required DateTime from,
     required DateTime to,
     int limit = 1000,
-  }) async => [];
+  }) async => historyPoints;
+
+  @override
+  Future<List<FleetGeofence>> fetchGeofences() async => geofences;
+
+  @override
+  Future<FleetGeofence> createGeofence(FleetGeofence geofence) async =>
+      FleetGeofence(
+        id: 'zone-1',
+        name: geofence.name,
+        shape: geofence.shape,
+        center: geofence.center,
+        radiusMeters: geofence.radiusMeters,
+        vertices: geofence.vertices,
+        deviceIds: geofence.deviceIds,
+        active: geofence.active,
+      );
+
+  @override
+  Future<FleetGeofence> updateGeofence(
+    String geofenceId, {
+    String? name,
+    bool? active,
+  }) async => FleetGeofence(
+    id: geofenceId,
+    name: name ?? 'Zone',
+    shape: GeofenceShape.circle,
+    center: const GeoPoint(latitude: 30, longitude: 31),
+    radiusMeters: 100,
+    active: active ?? true,
+  );
+
+  @override
+  Future<FleetGeofence> assignGeofenceDevices(
+    String geofenceId,
+    List<String> deviceIds,
+  ) async => FleetGeofence(
+    id: geofenceId,
+    name: 'Zone',
+    shape: GeofenceShape.circle,
+    center: const GeoPoint(latitude: 30, longitude: 31),
+    radiusMeters: 100,
+    deviceIds: deviceIds,
+  );
+
+  @override
+  Future<void> deleteGeofence(String geofenceId) async {}
+
+  @override
+  Future<List<GeofenceEvent>> fetchGeofenceEvents({
+    required String deviceId,
+    required DateTime from,
+    required DateTime to,
+  }) async => geofenceEvents;
 }
 
 class _TelemetryRepository implements TelemetryRepository {
   final _telemetry = StreamController<TelemetryUpdate>.broadcast();
+  final _geofenceAlerts = StreamController<GeofenceEvent>.broadcast();
   final _statuses = StreamController<TrackerConnectionStatus>.broadcast();
   bool disposed = false;
 
   @override
   Stream<TelemetryUpdate> get telemetryUpdates => _telemetry.stream;
+
+  @override
+  Stream<GeofenceEvent> get geofenceAlerts => _geofenceAlerts.stream;
 
   @override
   Stream<TrackerConnectionStatus> get connectionStatuses => _statuses.stream;
@@ -54,6 +123,7 @@ class _TelemetryRepository implements TelemetryRepository {
   Future<void> dispose() async {
     disposed = true;
     await _telemetry.close();
+    await _geofenceAlerts.close();
     await _statuses.close();
   }
 }
@@ -66,6 +136,7 @@ FleetMapCubit _createCubit(
   FetchFleetHistory(fleetRepository),
   FetchFleetHistoryDays(fleetRepository),
   ObserveTracker(telemetryRepository),
+  ManageFleetGeofences(fleetRepository),
 );
 
 FleetDevice _device() => FleetDevice(
@@ -73,6 +144,16 @@ FleetDevice _device() => FleetDevice(
   name: 'Truck 1',
   position: const GeoPoint(latitude: 30, longitude: 31),
   lastSeenAt: DateTime.utc(2026),
+);
+
+GeofenceEvent _event() => GeofenceEvent(
+  id: 'event-1',
+  deviceId: 'TRK-1',
+  geofenceId: 'zone-1',
+  geofenceName: 'Depot',
+  transition: GeofenceTransition.enter,
+  position: const GeoPoint(latitude: 30, longitude: 31),
+  occurredAt: DateTime.utc(2026, 11, 10, 9),
 );
 
 void main() {
@@ -144,4 +225,45 @@ void main() {
     await cubit.close();
     expect(telemetryRepository.disposed, isTrue);
   });
+
+  test(
+    'stores socket geofence alerts and loads playback event markers',
+    () async {
+      final event = _event();
+      final telemetryRepository = _TelemetryRepository();
+      final cubit = _createCubit(
+        _FleetRepository(
+          devices: [_device()],
+          historyPoints: const [FleetHistoryPoint(latitude: 30, longitude: 31)],
+          geofenceEvents: [event],
+          geofences: [
+            FleetGeofence(
+              id: 'zone-1',
+              name: 'Depot',
+              shape: GeofenceShape.circle,
+              center: const GeoPoint(latitude: 30, longitude: 31),
+              radiusMeters: 100,
+            ),
+          ],
+        ),
+        telemetryRepository,
+      );
+      cubit.initialize();
+      final alertState = cubit.stream.firstWhere(
+        (state) => state.geofenceAlertRevision == 1,
+      );
+      telemetryRepository._geofenceAlerts.add(event);
+      final liveState = await alertState.timeout(const Duration(seconds: 1));
+      expect(liveState.recentGeofenceAlerts, [event]);
+
+      await cubit.loadDevices(initial: true);
+      await cubit.loadHistory(
+        cubit.state.vehicles['TRK-1']!,
+        day: DateTime.utc(2026, 11, 10),
+      );
+      expect(cubit.state.geofenceEvents, [event]);
+      expect(cubit.state.geofences.single.name, 'Depot');
+      await cubit.close();
+    },
+  );
 }

@@ -1,5 +1,6 @@
 import '../entities/telemetry_update.dart';
 import '../entities/tracker_connection_status.dart';
+import '../entities/geofence_event.dart';
 import '../repositories/telemetry_repository.dart';
 
 class ObserveTracker {
@@ -8,6 +9,8 @@ class ObserveTracker {
   final TelemetryRepository _repository;
 
   Stream<TelemetryUpdate> get telemetryUpdates => _repository.telemetryUpdates;
+
+  Stream<GeofenceEvent> get geofenceAlerts => _repository.geofenceAlerts;
 
   Stream<TrackerConnectionStatus> get connectionStatuses =>
       _repository.connectionStatuses;

@@ -1,23 +1,46 @@
-# client
+# Fleet Tracking client
 
-A new Flutter project.
+Flutter client for the live fleet map, trip playback, and geofence management.
 
-The tracker API and socket default to `http://10.0.2.2:3000` on the Android
-emulator and `http://127.0.0.1:3000` elsewhere. Override the API base URL with
-`--dart-define=TRACKER_API_URL=http://<tracker-host>:3000`; set
-`TRACKER_SOCKET_URL` separately if the socket uses a different host. For Flutter
-Web, configure the tracker service's `API_CORS_ORIGIN` to allow the app origin.
+## Run
 
-## Getting Started
+From this directory:
 
-This project is a starting point for a Flutter application.
+```sh
+flutter pub get
+flutter run -d chrome
+```
 
-A few resources to get you started if this is your first Flutter project:
+For a mobile emulator, run `flutter devices` and pass its device ID to
+`flutter run -d <device-id>`. The tracker service must be running and reachable
+from the target device.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+The default API and Socket.IO URL is `http://127.0.0.1:3000`, except on the
+Android emulator where it is `http://10.0.2.2:3000`. Set URLs at build/run time
+for a phone, another host, or a deployed app:
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```sh
+flutter run -d chrome \
+  --dart-define=TRACKER_API_URL=http://<tracker-host>:3000 \
+  --dart-define=TRACKER_SOCKET_URL=http://<tracker-host>:3000
+```
+
+For Flutter Web, configure the tracker service's `API_CORS_ORIGIN` to allow the
+origin serving the client. Google Maps also needs a platform-specific API key
+configured in the Android, iOS, or web runner before map tiles will load.
+
+## Code layout
+
+```text
+lib/src/
+  app/       App composition and dependency injection
+  core/      App-wide configuration, HTTP client defaults, and theme
+  features/
+    fleet/   Fleet data sources, models, repositories, domain actions,
+             state, map screen, and fleet-specific widgets
+```
+
+`core` is for concerns shared by app features. Fleet API and Socket.IO
+contracts, fleet entities, and map behavior stay within `features/fleet`.
+`app/di` wires those feature implementations together with the shared runtime
+configuration and HTTP client.

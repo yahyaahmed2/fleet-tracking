@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../domain/entities/fleet_device.dart';
+import '../../domain/entities/fleet_geofence.dart';
+import '../../domain/entities/geofence_event.dart';
 import '../../domain/entities/telemetry_update.dart';
 import '../../domain/entities/tracker_connection_status.dart';
 import '../../domain/entities/vehicle_telemetry.dart';
 import '../../domain/use_cases/fetch_fleet_devices.dart';
 import '../../domain/use_cases/fetch_fleet_history.dart';
 import '../../domain/use_cases/fetch_fleet_history_days.dart';
+import '../../domain/use_cases/manage_fleet_geofences.dart';
 import '../../domain/use_cases/observe_tracker.dart';
 import 'fleet_map_state.dart';
 
@@ -21,13 +24,16 @@ class FleetMapCubit extends Cubit<FleetMapState> {
     this._fetchHistory,
     this._fetchHistoryDays,
     this._observeTracker,
+    this._manageGeofences,
   ) : super(FleetMapState());
 
   final FetchFleetDevices _fetchDevices;
   final FetchFleetHistory _fetchHistory;
   final FetchFleetHistoryDays _fetchHistoryDays;
   final ObserveTracker _observeTracker;
+  final ManageFleetGeofences _manageGeofences;
   StreamSubscription<TelemetryUpdate>? _telemetrySubscription;
+  StreamSubscription<GeofenceEvent>? _geofenceAlertSubscription;
   StreamSubscription<TrackerConnectionStatus>? _statusSubscription;
   Timer? _playbackTimer;
   int _historyRequestId = 0;
@@ -43,8 +49,12 @@ class FleetMapCubit extends Cubit<FleetMapState> {
     _telemetrySubscription = _observeTracker.telemetryUpdates.listen(
       _onTelemetry,
     );
+    _geofenceAlertSubscription = _observeTracker.geofenceAlerts.listen(
+      _onGeofenceAlert,
+    );
     _observeTracker.connect();
     unawaited(loadDevices(initial: true));
+    unawaited(loadGeofences());
   }
 
   Future<void> loadDevices({bool initial = false}) async {
@@ -83,6 +93,99 @@ class FleetMapCubit extends Cubit<FleetMapState> {
     emit(state.copyWith(searchQuery: query));
   }
 
+  Future<void> loadGeofences() async {
+    if (isClosed) return;
+    emit(state.copyWith(isLoadingGeofences: true, clearGeofenceError: true));
+    try {
+      final geofences = await _manageGeofences.fetch();
+      if (isClosed) return;
+      emit(
+        state.copyWith(
+          geofences: geofences,
+          isLoadingGeofences: false,
+          clearGeofenceError: true,
+        ),
+      );
+    } catch (_) {
+      if (isClosed) return;
+      emit(
+        state.copyWith(
+          isLoadingGeofences: false,
+          geofenceError:
+              'Unable to load geofences. Check the tracker service and retry.',
+        ),
+      );
+    }
+  }
+
+  Future<bool> createGeofence(FleetGeofence geofence) =>
+      _runGeofenceMutation(() async {
+        final created = await _manageGeofences.create(geofence);
+        emit(state.copyWith(geofences: [created, ...state.geofences]));
+      });
+
+  Future<bool> updateGeofence(
+    FleetGeofence geofence, {
+    String? name,
+    bool? active,
+  }) => _runGeofenceMutation(() async {
+    final id = geofence.id;
+    if (id == null) throw StateError('Cannot update an unsaved geofence.');
+    final updated = await _manageGeofences.update(
+      id,
+      name: name,
+      active: active,
+    );
+    emit(state.copyWith(geofences: _replaceGeofence(updated)));
+  });
+
+  Future<bool> assignGeofenceDevices(
+    FleetGeofence geofence,
+    List<String> deviceIds,
+  ) => _runGeofenceMutation(() async {
+    final id = geofence.id;
+    if (id == null) throw StateError('Cannot assign an unsaved geofence.');
+    final updated = await _manageGeofences.assignDevices(id, deviceIds);
+    emit(state.copyWith(geofences: _replaceGeofence(updated)));
+  });
+
+  Future<bool> deleteGeofence(FleetGeofence geofence) =>
+      _runGeofenceMutation(() async {
+        final id = geofence.id;
+        if (id == null) throw StateError('Cannot delete an unsaved geofence.');
+        await _manageGeofences.delete(id);
+        emit(
+          state.copyWith(
+            geofences: state.geofences.where((item) => item.id != id).toList(),
+          ),
+        );
+      });
+
+  List<FleetGeofence> _replaceGeofence(FleetGeofence replacement) => [
+    for (final geofence in state.geofences)
+      if (geofence.id == replacement.id) replacement else geofence,
+  ];
+
+  Future<bool> _runGeofenceMutation(Future<void> Function() action) async {
+    if (isClosed) return false;
+    emit(state.copyWith(isSavingGeofence: true, clearGeofenceError: true));
+    try {
+      await action();
+      if (isClosed) return false;
+      emit(state.copyWith(isSavingGeofence: false, clearGeofenceError: true));
+      return true;
+    } catch (_) {
+      if (isClosed) return false;
+      emit(
+        state.copyWith(
+          isSavingGeofence: false,
+          geofenceError: 'Unable to save geofence changes. Please retry.',
+        ),
+      );
+      return false;
+    }
+  }
+
   Future<void> focusVehicle(VehicleTelemetry vehicle) async {
     if (isClosed) return;
     _historyRequestId++;
@@ -93,6 +196,7 @@ class FleetMapCubit extends Cubit<FleetMapState> {
         selectedDeviceId: vehicle.deviceId,
         followDeviceId: vehicle.deviceId,
         historyPoints: const [],
+        geofenceEvents: const [],
         historyDays: const [],
         clearHistoryPlayback: true,
         isLoadingHistory: false,
@@ -167,6 +271,7 @@ class FleetMapCubit extends Cubit<FleetMapState> {
         selectedHistoryDay: from,
         historyPlaybackDeviceId: deviceId,
         historyPoints: const [],
+        geofenceEvents: const [],
         isLoadingHistory: true,
         isHistoryPlaying: false,
         historyPlaybackProgress: 0,
@@ -179,11 +284,30 @@ class FleetMapCubit extends Cubit<FleetMapState> {
           state.historyPlaybackDeviceId != deviceId) {
         return;
       }
+      List<GeofenceEvent> geofenceEvents = [];
+      String? eventLoadError;
+      try {
+        geofenceEvents = await _manageGeofences.fetchEvents(
+          deviceId: deviceId,
+          from: from,
+          to: to,
+        );
+      } catch (_) {
+        eventLoadError = 'Unable to load geofence events for this playback.';
+      }
+      if (isClosed ||
+          requestId != _historyRequestId ||
+          state.historyPlaybackDeviceId != deviceId) {
+        return;
+      }
       emit(
         state.copyWith(
           historyPoints: points,
+          geofenceEvents: geofenceEvents,
           isLoadingHistory: false,
           isHistoryPlaying: points.isNotEmpty,
+          geofenceError: eventLoadError,
+          clearGeofenceError: eventLoadError == null,
         ),
       );
       if (points.isNotEmpty) _startHistoryPlayback();
@@ -196,6 +320,7 @@ class FleetMapCubit extends Cubit<FleetMapState> {
       emit(
         state.copyWith(
           historyPoints: const [],
+          geofenceEvents: const [],
           isLoadingHistory: false,
           isHistoryPlaying: false,
         ),
@@ -301,6 +426,21 @@ class FleetMapCubit extends Cubit<FleetMapState> {
     );
   }
 
+  void _onGeofenceAlert(GeofenceEvent event) {
+    if (isClosed) return;
+    final recentAlerts = [
+      event,
+      ...state.recentGeofenceAlerts,
+    ].take(20).toList();
+    emit(
+      state.copyWith(
+        recentGeofenceAlerts: recentAlerts,
+        lastGeofenceAlert: event,
+        geofenceAlertRevision: state.geofenceAlertRevision + 1,
+      ),
+    );
+  }
+
   VehicleTelemetry _fromDevice(FleetDevice device) => VehicleTelemetry(
     deviceId: device.id,
     name: device.name,
@@ -312,6 +452,7 @@ class FleetMapCubit extends Cubit<FleetMapState> {
   Future<void> close() async {
     _playbackTimer?.cancel();
     await _telemetrySubscription?.cancel();
+    await _geofenceAlertSubscription?.cancel();
     await _statusSubscription?.cancel();
     await _observeTracker.dispose();
     await super.close();

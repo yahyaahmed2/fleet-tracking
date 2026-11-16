@@ -1,5 +1,5 @@
 import amqp from "amqplib";
-import { RABBITMQ_URL, QUEUE_NAME, DLQ_QUEUE_NAME } from "../../config/rabbitmq.js";
+import { RABBITMQ_URL, QUEUE_NAME, DLQ_QUEUE_NAME, SIMULATOR_COMMAND_QUEUE } from "../../config/rabbitmq.js";
 import { createTelemetryMessageHandler } from "./handler.js";
 
 let rabbitConnected = false;
@@ -27,6 +27,7 @@ export async function startRabbitConsumer() {
     
     await channel.assertQueue(QUEUE_NAME, { durable: true });
     await channel.assertQueue(DLQ_QUEUE_NAME, { durable: true });
+    await channel.assertQueue(SIMULATOR_COMMAND_QUEUE, { durable: true });
     channel.prefetch(1);
     
     console.log(`Waiting for telemetry messages in ${QUEUE_NAME}...`);

@@ -15,6 +15,7 @@ class FleetPanel extends StatelessWidget {
     required this.onRetry,
     required this.onVehicleTap,
     required this.onSearchChanged,
+    required this.onAddVehicle,
   });
 
   final List<VehicleTelemetry> vehicles;
@@ -27,16 +28,19 @@ class FleetPanel extends StatelessWidget {
   final VoidCallback onRetry;
   final ValueChanged<VehicleTelemetry> onVehicleTap;
   final ValueChanged<String> onSearchChanged;
+  final VoidCallback onAddVehicle;
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
     return Container(
+      width: screenWidth > 680 ? 460 : screenWidth - 24,
       height: 236,
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
       decoration: BoxDecoration(
         color: const Color(0xFFF9FAF7).withValues(alpha: 0.97),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(20),
         boxShadow: const [
           BoxShadow(
             color: Color(0x20000000),
@@ -55,6 +59,11 @@ class FleetPanel extends StatelessWidget {
                   'Vehicles',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                 ),
+              ),
+              IconButton(
+                tooltip: 'Add vehicle',
+                onPressed: onAddVehicle,
+                icon: const Icon(Icons.add_circle_outline),
               ),
               Text(
                 isLoadingDevices
@@ -92,11 +101,11 @@ class FleetPanel extends StatelessWidget {
                 fillColor: Colors.white,
                 contentPadding: const EdgeInsets.symmetric(vertical: 8),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(12),
                   borderSide: const BorderSide(color: Color(0xFFDCE2DE)),
                 ),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(12),
                   borderSide: const BorderSide(color: Color(0xFFDCE2DE)),
                 ),
               ),

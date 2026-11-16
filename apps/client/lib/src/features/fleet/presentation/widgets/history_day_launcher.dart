@@ -22,7 +22,7 @@ class HistoryDayLauncher extends StatelessWidget {
   Widget build(BuildContext context) => Material(
     color: const Color(0xFFF9FAF7),
     elevation: 4,
-    borderRadius: BorderRadius.circular(8),
+    borderRadius: BorderRadius.circular(16),
     child: SizedBox(
       width: 252,
       height: 56,

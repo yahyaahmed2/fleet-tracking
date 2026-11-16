@@ -1,24 +1,35 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../domain/entities/fleet_history_point.dart';
+import '../../domain/entities/fleet_geofence.dart';
 import '../../domain/entities/geo_point.dart';
+import '../../domain/entities/geofence_event.dart';
 import '../../domain/entities/vehicle_telemetry.dart';
+import '../../data/data_sources/tracker_remote_data_source.dart';
 import '../cubit/fleet_map_cubit.dart';
 import '../cubit/fleet_map_state.dart';
 import '../widgets/fleet_panel.dart';
 import '../widgets/follow_control.dart';
+import '../widgets/geofence_dialogs.dart';
+import '../widgets/geofence_drawing_toolbar.dart';
+import '../widgets/geofence_map_overlays.dart';
+import '../widgets/geofence_manager_sheet.dart';
 import '../widgets/history_day_launcher.dart';
 import '../widgets/history_playback_control.dart';
 import '../widgets/map_header.dart';
+import '../widgets/add_device_dialog.dart';
+import '../utils/history_playback.dart';
 
 class FleetMapPage extends StatefulWidget {
-  const FleetMapPage({super.key, required this.socketUrl});
+  const FleetMapPage({super.key, required this.socketUrl, required this.apiClient});
 
   final String socketUrl;
+  final Dio apiClient;
 
   @override
   State<FleetMapPage> createState() => _FleetMapPageState();
@@ -35,10 +46,50 @@ class _FleetMapPageState extends State<FleetMapPage> {
   GoogleMapController? _mapController;
   Timer? _markerAnimationTimer;
   int _handledTelemetryRevision = 0;
+  int _handledGeofenceAlertRevision = 0;
   String? _lastPlaybackDeviceId;
   String? _fittedPlaybackDeviceId;
+  GeofenceDrawingMode? _drawingMode;
+  CircleGeofenceDraft? _circleDraft;
+  String? _polygonDraftName;
+  final List<LatLng> _polygonDraft = [];
 
+  Future<void> _addVehicle() async {
+    final added = await showDialog<bool>(
+      context: context,
+      builder: (_) => AddDeviceDialog(
+        dataSource: TrackerRemoteDataSource(dio: widget.apiClient),
+      ),
+    );
+    if (added == true && mounted) {
+      await context.read<FleetMapCubit>().loadDevices();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Vehicle added. Simulation started.')),
+        );
+      }
+    }
+  }
   void _onStateChanged(BuildContext context, FleetMapState state) {
+    if (state.geofenceAlertRevision != _handledGeofenceAlertRevision) {
+      _handledGeofenceAlertRevision = state.geofenceAlertRevision;
+      final event = state.lastGeofenceAlert;
+      if (event != null) {
+        final entered = event.transition == GeofenceTransition.enter;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              backgroundColor: entered
+                  ? const Color(0xFF168A5B)
+                  : const Color(0xFFB63D32),
+              content: Text(
+                '${event.deviceId} ${entered ? 'entered' : 'left'} ${event.geofenceName}',
+              ),
+            ),
+          );
+      }
+    }
     final previousPlaybackDeviceId = _lastPlaybackDeviceId;
     final playbackDeviceId = state.historyPlaybackDeviceId;
     _lastPlaybackDeviceId = playbackDeviceId;
@@ -51,7 +102,10 @@ class _FleetMapPageState extends State<FleetMapPage> {
       _fittedPlaybackDeviceId = playbackDeviceId;
       unawaited(
         _moveCameraTo(
-          _playbackPosition(state.historyPoints, state.historyPlaybackProgress),
+          HistoryPlayback.positionAt(
+            points: state.historyPoints,
+            progress: state.historyPlaybackProgress,
+          ),
           zoom: 15,
         ),
       );
@@ -138,9 +192,9 @@ class _FleetMapPageState extends State<FleetMapPage> {
     final playbackDeviceId = state.historyPlaybackDeviceId;
     if (playbackDeviceId != null) {
       if (state.historyPoints.isEmpty) return {};
-      final position = _playbackPosition(
-        state.historyPoints,
-        state.historyPlaybackProgress,
+      final position = HistoryPlayback.positionAt(
+        points: state.historyPoints,
+        progress: state.historyPlaybackProgress,
       );
       return {
         Marker(
@@ -152,13 +206,14 @@ class _FleetMapPageState extends State<FleetMapPage> {
           infoWindow: InfoWindow(
             title: state.vehicle(playbackDeviceId)?.name ?? playbackDeviceId,
             snippet: _formatTime(
-              _playbackTimeAt(
-                state.historyPoints,
-                state.historyPlaybackProgress,
+              HistoryPlayback.timeAt(
+                points: state.historyPoints,
+                progress: state.historyPlaybackProgress,
               ),
             ),
           ),
         ),
+        ...GeofenceMapOverlays.eventMarkers(state.geofenceEvents),
       };
     }
     return {
@@ -177,20 +232,221 @@ class _FleetMapPageState extends State<FleetMapPage> {
           onTap: () => unawaited(_focusVehicle(context, vehicle)),
         );
       }),
+      ...GeofenceMapOverlays.eventMarkers(state.geofenceEvents),
     };
   }
 
   Set<Polyline> _polylines(FleetMapState state) {
+    final lines = <Polyline>{};
     final points = state.historyPoints;
-    if (points.length < 2) return {};
-    return {
-      Polyline(
-        polylineId: const PolylineId('vehicle-history'),
-        points: points.map(_historyToLatLng).toList(),
-        color: const Color(0xFF167D72),
-        width: 5,
+    if (points.length >= 2) {
+      lines.add(
+        Polyline(
+          polylineId: const PolylineId('vehicle-history'),
+          points: points.map(_historyToLatLng).toList(),
+          color: const Color(0xFF167D72),
+          width: 5,
+        ),
+      );
+    }
+    if (_drawingMode == GeofenceDrawingMode.polygon &&
+        _polygonDraft.length >= 2) {
+      lines.add(
+        Polyline(
+          polylineId: const PolylineId('geofence-draft-line'),
+          points: _polygonDraft,
+          color: const Color(0xFFB9742D),
+          width: 3,
+        ),
+      );
+    }
+    return lines;
+  }
+
+  Future<void> _openGeofenceManager() async {
+    final cubit = context.read<FleetMapCubit>();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => BlocProvider.value(
+        value: cubit,
+        child: GeofenceManagerSheet(
+          onDrawCircle: () => unawaited(_startCircleDrawing()),
+          onDrawPolygon: () => unawaited(_startPolygonDrawing()),
+          onEdit: (geofence) => unawaited(_renameGeofence(geofence)),
+          onAssignDevices: (geofence) =>
+              unawaited(_assignGeofenceDevices(geofence)),
+          onDelete: (geofence) => unawaited(_confirmDeleteGeofence(geofence)),
+          onRefresh: () => unawaited(cubit.loadGeofences()),
+        ),
       ),
-    };
+    );
+  }
+
+  Future<void> _startCircleDrawing() async {
+    Navigator.of(context).pop();
+    final draft = await GeofenceDialogs.showCircleDetails(context);
+    if (!mounted || draft == null) return;
+    setState(() {
+      _drawingMode = GeofenceDrawingMode.circle;
+      _circleDraft = draft;
+      _polygonDraftName = null;
+      _polygonDraft.clear();
+    });
+  }
+
+  Future<void> _startPolygonDrawing() async {
+    Navigator.of(context).pop();
+    final name = await GeofenceDialogs.showName(
+      context,
+      title: 'New polygon geofence',
+    );
+    if (!mounted || name == null) return;
+    setState(() {
+      _drawingMode = GeofenceDrawingMode.polygon;
+      _circleDraft = null;
+      _polygonDraftName = name;
+      _polygonDraft.clear();
+    });
+  }
+
+  void _onMapTap(LatLng location) {
+    switch (_drawingMode) {
+      case GeofenceDrawingMode.circle:
+        final draft = _circleDraft;
+        if (draft == null) return;
+        setState(() {
+          _drawingMode = null;
+          _circleDraft = null;
+        });
+        unawaited(_saveCircleGeofence(location, draft));
+        break;
+      case GeofenceDrawingMode.polygon:
+        setState(() => _polygonDraft.add(location));
+        break;
+      case null:
+        break;
+    }
+  }
+
+  Future<void> _saveCircleGeofence(
+    LatLng center,
+    CircleGeofenceDraft draft,
+  ) async {
+    final saved = await context.read<FleetMapCubit>().createGeofence(
+      FleetGeofence(
+        name: draft.name,
+        shape: GeofenceShape.circle,
+        center: GeoPoint(
+          latitude: center.latitude,
+          longitude: center.longitude,
+        ),
+        radiusMeters: draft.radiusMeters,
+      ),
+    );
+    if (mounted) {
+      _showGeofenceResult(saved, successMessage: 'Geofence created.');
+    }
+  }
+
+  Future<void> _finishPolygonDrawing() async {
+    if (_polygonDraft.length < 3) return;
+    final points = List<LatLng>.of(_polygonDraft);
+    final name = _polygonDraftName;
+    setState(() {
+      _drawingMode = null;
+      _polygonDraftName = null;
+      _polygonDraft.clear();
+    });
+    if (name == null) return;
+    final saved = await context.read<FleetMapCubit>().createGeofence(
+      FleetGeofence(
+        name: name,
+        shape: GeofenceShape.polygon,
+        vertices: points
+            .map(
+              (point) => GeoPoint(
+                latitude: point.latitude,
+                longitude: point.longitude,
+              ),
+            )
+            .toList(),
+      ),
+    );
+    if (mounted) {
+      _showGeofenceResult(saved, successMessage: 'Geofence created.');
+    }
+  }
+
+  void _cancelDrawing() {
+    setState(() {
+      _drawingMode = null;
+      _circleDraft = null;
+      _polygonDraftName = null;
+      _polygonDraft.clear();
+    });
+  }
+
+  Future<void> _renameGeofence(FleetGeofence geofence) async {
+    final name = await GeofenceDialogs.showName(
+      context,
+      title: 'Rename geofence',
+      initialValue: geofence.name,
+    );
+    if (!mounted || name == null) return;
+    final saved = await context.read<FleetMapCubit>().updateGeofence(
+      geofence,
+      name: name,
+    );
+    if (mounted) {
+      _showGeofenceResult(saved, successMessage: 'Geofence renamed.');
+    }
+  }
+
+  Future<void> _assignGeofenceDevices(FleetGeofence geofence) async {
+    final cubit = context.read<FleetMapCubit>();
+    final deviceIds = cubit.state.vehicles.keys.toList()..sort();
+    final assignments = await GeofenceDialogs.assignDevices(
+      context,
+      geofenceName: geofence.name,
+      initialDeviceIds: geofence.deviceIds.toSet(),
+      availableDeviceIds: deviceIds,
+    );
+    if (!mounted || assignments == null) return;
+    final saved = await cubit.assignGeofenceDevices(
+      geofence,
+      assignments.toList(),
+    );
+    if (mounted) {
+      _showGeofenceResult(saved, successMessage: 'Device assignments updated.');
+    }
+  }
+
+  Future<void> _confirmDeleteGeofence(FleetGeofence geofence) async {
+    if (!await GeofenceDialogs.confirmDelete(context, geofence) || !mounted) {
+      return;
+    }
+    final deleted = await context.read<FleetMapCubit>().deleteGeofence(
+      geofence,
+    );
+    if (mounted) {
+      _showGeofenceResult(deleted, successMessage: 'Geofence deleted.');
+    }
+  }
+
+  void _showGeofenceResult(bool successful, {required String successMessage}) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            successful
+                ? successMessage
+                : 'Unable to save geofence changes. Please retry.',
+          ),
+        ),
+      );
   }
 
   Future<void> _focusVehicle(
@@ -215,7 +471,10 @@ class _FleetMapPageState extends State<FleetMapPage> {
     if (mapController == null || state.historyPoints.isEmpty) return;
     await mapController.moveCamera(
       CameraUpdate.newLatLng(
-        _playbackPosition(state.historyPoints, state.historyPlaybackProgress),
+        HistoryPlayback.positionAt(
+          points: state.historyPoints,
+          progress: state.historyPlaybackProgress,
+        ),
       ),
     );
   }
@@ -249,7 +508,21 @@ class _FleetMapPageState extends State<FleetMapPage> {
                 zoom: 12.5,
               ),
               markers: _markers(context, state),
-              polylines: isHistoryPlayback ? _polylines(state) : {},
+              circles: GeofenceMapOverlays.circles(state.geofences),
+              polygons: {
+                ...GeofenceMapOverlays.polygons(state.geofences),
+                if (_drawingMode == GeofenceDrawingMode.polygon &&
+                    _polygonDraft.length >= 3)
+                  Polygon(
+                    polygonId: const PolygonId('geofence-draft-fill'),
+                    points: _polygonDraft,
+                    fillColor: const Color(0xFFB9742D).withValues(alpha: 0.12),
+                    strokeColor: const Color(0xFFB9742D),
+                    strokeWidth: 3,
+                  ),
+              },
+              polylines: _polylines(state),
+              onTap: _onMapTap,
               mapToolbarEnabled: false,
               myLocationButtonEnabled: false,
               onMapCreated: (controller) {
@@ -257,9 +530,9 @@ class _FleetMapPageState extends State<FleetMapPage> {
                 if (isHistoryPlayback && state.historyPoints.isNotEmpty) {
                   unawaited(
                     _moveCameraTo(
-                      _playbackPosition(
-                        state.historyPoints,
-                        state.historyPlaybackProgress,
+                      HistoryPlayback.positionAt(
+                        points: state.historyPoints,
+                        progress: state.historyPlaybackProgress,
                       ),
                       zoom: 15,
                     ),
@@ -276,6 +549,20 @@ class _FleetMapPageState extends State<FleetMapPage> {
               },
             ),
             if (!isHistoryPlayback) ...[
+              SafeArea(
+                child: Align(
+                  alignment: Alignment.topRight,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 78, right: 16),
+                    child: FloatingActionButton.small(
+                      heroTag: 'manage-geofences',
+                      tooltip: 'Manage geofences',
+                      onPressed: () => unawaited(_openGeofenceManager()),
+                      child: const Icon(Icons.fence),
+                    ),
+                  ),
+                ),
+              ),
               SafeArea(
                 child: Align(
                   alignment: Alignment.topCenter,
@@ -304,6 +591,7 @@ class _FleetMapPageState extends State<FleetMapPage> {
                     onSearchChanged: context
                         .read<FleetMapCubit>()
                         .setSearchQuery,
+                    onAddVehicle: () => unawaited(_addVehicle()),
                   ),
                 ),
               ),
@@ -353,9 +641,9 @@ class _FleetMapPageState extends State<FleetMapPage> {
                 playbackSpeed: state.historyPlaybackSpeed,
                 hasPoints: state.historyPoints.isNotEmpty,
                 startTime: state.historyPoints.firstOrNull?.recordedAt,
-                currentTime: _playbackTimeAt(
-                  state.historyPoints,
-                  state.historyPlaybackProgress,
+                currentTime: HistoryPlayback.timeAt(
+                  points: state.historyPoints,
+                  progress: state.historyPlaybackProgress,
                 ),
                 endTime: state.historyPoints.lastOrNull?.recordedAt,
                 onExit: context.read<FleetMapCubit>().exitHistoryPlayback,
@@ -375,6 +663,26 @@ class _FleetMapPageState extends State<FleetMapPage> {
                 onSeekEnd: (_) =>
                     context.read<FleetMapCubit>().resumeHistoryPlayback(),
               ),
+            if (_drawingMode != null)
+              SafeArea(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 78),
+                    child: GeofenceDrawingToolbar(
+                      mode: _drawingMode!,
+                      polygonPointCount: _polygonDraft.length,
+                      onUndo: _polygonDraft.isEmpty
+                          ? null
+                          : () => setState(() {
+                              _polygonDraft.removeLast();
+                            }),
+                      onCancel: _cancelDrawing,
+                      onFinish: _finishPolygonDrawing,
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       );
@@ -382,81 +690,10 @@ class _FleetMapPageState extends State<FleetMapPage> {
   );
 
   static LatLng _toLatLng(GeoPoint point) =>
-      LatLng(point.latitude, point.longitude);
+      GeofenceMapOverlays.toLatLng(point);
 
   static LatLng _historyToLatLng(FleetHistoryPoint point) =>
       LatLng(point.latitude, point.longitude);
-
-  static LatLng _playbackPosition(
-    List<FleetHistoryPoint> points,
-    double progress,
-  ) {
-    if (points.length == 1) return _historyToLatLng(points.first);
-    final pointOffset = _playbackPointOffset(points, progress);
-    final index = pointOffset.floor().clamp(0, points.length - 2);
-    final segmentProgress = pointOffset - index;
-    final from = points[index];
-    final to = points[index + 1];
-    return LatLng(
-      from.latitude + (to.latitude - from.latitude) * segmentProgress,
-      from.longitude + (to.longitude - from.longitude) * segmentProgress,
-    );
-  }
-
-  static DateTime? _playbackTimeAt(
-    List<FleetHistoryPoint> points,
-    double progress,
-  ) {
-    if (points.isEmpty) return null;
-    final start = points.first.recordedAt;
-    final end = points.last.recordedAt;
-    if (start != null && end != null && end.isAfter(start)) {
-      return start.add(
-        Duration(
-          microseconds: (end.difference(start).inMicroseconds * progress)
-              .round(),
-        ),
-      );
-    }
-    final index = (_playbackPointOffset(
-      points,
-      progress,
-    ).round()).clamp(0, points.length - 1);
-    return points[index].recordedAt;
-  }
-
-  static double _playbackPointOffset(
-    List<FleetHistoryPoint> points,
-    double progress,
-  ) {
-    final start = points.first.recordedAt;
-    final end = points.last.recordedAt;
-    if (start != null && end != null && end.isAfter(start)) {
-      final target = start.add(
-        Duration(
-          microseconds: (end.difference(start).inMicroseconds * progress)
-              .round(),
-        ),
-      );
-      for (var index = 1; index < points.length; index++) {
-        final nextTime = points[index].recordedAt;
-        final previousTime = points[index - 1].recordedAt;
-        if (nextTime == null ||
-            previousTime == null ||
-            target.isAfter(nextTime)) {
-          continue;
-        }
-        final segmentDuration = nextTime.difference(previousTime);
-        final segmentProgress = segmentDuration.inMicroseconds == 0
-            ? 1.0
-            : target.difference(previousTime).inMicroseconds /
-                  segmentDuration.inMicroseconds;
-        return index - 1 + segmentProgress.clamp(0.0, 1.0);
-      }
-      return (points.length - 1).toDouble();
-    }
-    return (points.length - 1) * progress;
-  }
 
   static String _formatTime(DateTime? time) {
     if (time == null) return '';

@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:client/main.dart';
 import 'package:client/src/features/fleet/domain/entities/fleet_device.dart';
+import 'package:client/src/features/fleet/domain/entities/fleet_geofence.dart';
 import 'package:client/src/features/fleet/domain/entities/fleet_history_point.dart';
 import 'package:client/src/features/fleet/domain/entities/geo_point.dart';
+import 'package:client/src/features/fleet/domain/entities/geofence_event.dart';
 import 'package:client/src/features/fleet/domain/entities/telemetry_update.dart';
 import 'package:client/src/features/fleet/domain/entities/tracker_connection_status.dart';
 import 'package:client/src/features/fleet/domain/repositories/fleet_repository.dart';
@@ -11,7 +13,9 @@ import 'package:client/src/features/fleet/domain/repositories/telemetry_reposito
 import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_devices.dart';
 import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_history.dart';
 import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_history_days.dart';
+import 'package:client/src/features/fleet/domain/use_cases/manage_fleet_geofences.dart';
 import 'package:client/src/features/fleet/domain/use_cases/observe_tracker.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,11 +28,15 @@ class _FakeFleetRepository implements FleetRepository {
     this.fetch, {
     this.history = const [],
     this.historyDays = const [],
+    this.geofences = const [],
+    this.geofenceEvents = const [],
   });
 
   final Future<List<FleetDevice>> Function() fetch;
   final List<FleetHistoryPoint> history;
   final List<DateTime> historyDays;
+  final List<FleetGeofence> geofences;
+  final List<GeofenceEvent> geofenceEvents;
   int historyRequests = 0;
   DateTime? requestedHistoryFrom;
   DateTime? requestedHistoryTo;
@@ -51,11 +59,67 @@ class _FakeFleetRepository implements FleetRepository {
     requestedHistoryTo = to;
     return history;
   }
+
+  @override
+  Future<List<FleetGeofence>> fetchGeofences() async => geofences;
+
+  @override
+  Future<FleetGeofence> createGeofence(FleetGeofence geofence) async =>
+      FleetGeofence(
+        id: 'created-zone',
+        name: geofence.name,
+        shape: geofence.shape,
+        center: geofence.center,
+        radiusMeters: geofence.radiusMeters,
+        vertices: geofence.vertices,
+        deviceIds: geofence.deviceIds,
+        active: geofence.active,
+      );
+
+  @override
+  Future<FleetGeofence> updateGeofence(
+    String geofenceId, {
+    String? name,
+    bool? active,
+  }) async => FleetGeofence(
+    id: geofenceId,
+    name: name ?? 'Zone',
+    shape: GeofenceShape.circle,
+    center: const GeoPoint(latitude: 30, longitude: 31),
+    radiusMeters: 100,
+    active: active ?? true,
+  );
+
+  @override
+  Future<FleetGeofence> assignGeofenceDevices(
+    String geofenceId,
+    List<String> deviceIds,
+  ) async => FleetGeofence(
+    id: geofenceId,
+    name: 'Zone',
+    shape: GeofenceShape.circle,
+    center: const GeoPoint(latitude: 30, longitude: 31),
+    radiusMeters: 100,
+    deviceIds: deviceIds,
+  );
+
+  @override
+  Future<void> deleteGeofence(String geofenceId) async {}
+
+  @override
+  Future<List<GeofenceEvent>> fetchGeofenceEvents({
+    required String deviceId,
+    required DateTime from,
+    required DateTime to,
+  }) async => geofenceEvents;
 }
 
 class _FakeTelemetryRepository implements TelemetryRepository {
   @override
   Stream<TelemetryUpdate> get telemetryUpdates => const Stream.empty();
+
+  @override
+  Stream<GeofenceEvent> get geofenceAlerts => const Stream.empty();
 
   @override
   Stream<TrackerConnectionStatus> get connectionStatuses =>
@@ -73,11 +137,15 @@ FleetMapCubit _cubit(FleetRepository repository) => FleetMapCubit(
   FetchFleetHistory(repository),
   FetchFleetHistoryDays(repository),
   ObserveTracker(_FakeTelemetryRepository()),
+  ManageFleetGeofences(repository),
 );
 
 Widget _fleetMap(FleetRepository repository) => BlocProvider(
   create: (_) => _cubit(repository)..initialize(),
-  child: const FleetMapPage(socketUrl: 'http://localhost:3000'),
+  child: FleetMapPage(
+    socketUrl: 'http://localhost:3000',
+    apiClient: Dio(),
+  ),
 );
 
 FleetDevice _device() => FleetDevice(
@@ -355,5 +423,133 @@ void main() {
     expect(map.polylines, isEmpty);
     expect(map.markers.map((marker) => marker.markerId.value), ['TRK-0001']);
     expect(find.byTooltip('Play selected day'), findsOneWidget);
+  });
+
+  testWidgets('shows geofence overlays and exposes zone management actions', (
+    tester,
+  ) async {
+    final circle = FleetGeofence(
+      id: 'circle-1',
+      name: 'Depot',
+      shape: GeofenceShape.circle,
+      center: const GeoPoint(latitude: 30, longitude: 31),
+      radiusMeters: 500,
+    );
+    final polygon = FleetGeofence(
+      id: 'polygon-1',
+      name: 'Yard',
+      shape: GeofenceShape.polygon,
+      vertices: const [
+        GeoPoint(latitude: 30, longitude: 31),
+        GeoPoint(latitude: 30, longitude: 32),
+        GeoPoint(latitude: 31, longitude: 32),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: _fleetMap(
+          _FakeFleetRepository(
+            () async => [_device()],
+            geofences: [circle, polygon],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final map = tester.widget<GoogleMap>(find.byType(GoogleMap));
+    expect(map.circles.single.circleId.value, 'geofence-circle-1');
+    expect(map.polygons.single.polygonId.value, 'geofence-polygon-1');
+
+    await tester.tap(find.byTooltip('Manage geofences'));
+    await tester.pumpAndSettle();
+    expect(find.text('Geofences'), findsOneWidget);
+    expect(find.text('Depot'), findsOneWidget);
+    expect(find.text('Yard'), findsOneWidget);
+    expect(find.text('Draw circle'), findsOneWidget);
+    expect(find.text('Draw polygon'), findsOneWidget);
+  });
+
+  testWidgets('places a circle geofence after selecting a map point', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: _fleetMap(_FakeFleetRepository(() async => [_device()])),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Manage geofences'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Draw circle'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(0), 'New depot');
+    await tester.enterText(find.byType(TextFormField).at(1), '350');
+    await tester.tap(find.text('Place on map'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tap map to place circle'), findsOneWidget);
+
+    tester.widget<GoogleMap>(find.byType(GoogleMap)).onTap!(
+      const LatLng(30.2, 31.4),
+    );
+    await tester.pumpAndSettle();
+
+    final map = tester.widget<GoogleMap>(find.byType(GoogleMap));
+    expect(map.circles, hasLength(1));
+    expect(map.circles.single.center, const LatLng(30.2, 31.4));
+    expect(map.circles.single.radius, 350);
+  });
+
+  testWidgets('shows geofence transitions as markers during playback', (
+    tester,
+  ) async {
+    final event = GeofenceEvent(
+      id: 'event-1',
+      deviceId: 'TRK-0001',
+      geofenceId: 'zone-1',
+      geofenceName: 'Depot',
+      transition: GeofenceTransition.enter,
+      position: const GeoPoint(latitude: 30.045, longitude: 31.235),
+      occurredAt: DateTime.utc(2026, 11, 10, 12),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: _fleetMap(
+          _FakeFleetRepository(
+            () async => [_device()],
+            historyDays: [DateTime.utc(2026, 11, 10)],
+            history: [
+              FleetHistoryPoint(
+                latitude: 30.04,
+                longitude: 31.23,
+                recordedAt: DateTime.utc(2026, 11, 10, 1),
+              ),
+              FleetHistoryPoint(
+                latitude: 30.05,
+                longitude: 31.24,
+                recordedAt: DateTime.utc(2026, 11, 10, 23),
+              ),
+            ],
+            geofenceEvents: [event],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Truck 01'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Play selected day'));
+    await tester.pump();
+    await tester.pump();
+
+    final eventMarker = tester
+        .widget<GoogleMap>(find.byType(GoogleMap))
+        .markers
+        .singleWhere(
+          (marker) => marker.markerId.value == 'geofence-event-event-1',
+        );
+    expect(eventMarker.position, const LatLng(30.045, 31.235));
+    expect(eventMarker.infoWindow.title, 'Entered Depot');
   });
 }

@@ -47,7 +47,7 @@ class HistoryPlaybackControl extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(14, 8, 8, 10),
         decoration: BoxDecoration(
           color: const Color(0xFFF9FAF7).withValues(alpha: 0.98),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(18),
           boxShadow: const [
             BoxShadow(
               color: Color(0x30000000),
