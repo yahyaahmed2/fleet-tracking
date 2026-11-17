@@ -8,6 +8,7 @@ import '../../domain/entities/geofence_event.dart';
 import '../../domain/entities/telemetry_update.dart';
 import '../../domain/entities/tracker_connection_status.dart';
 import '../../domain/entities/vehicle_telemetry.dart';
+import '../../domain/use_cases/add_simulated_device.dart';
 import '../../domain/use_cases/fetch_fleet_devices.dart';
 import '../../domain/use_cases/fetch_fleet_history.dart';
 import '../../domain/use_cases/fetch_fleet_history_days.dart';
@@ -25,6 +26,7 @@ class FleetMapCubit extends Cubit<FleetMapState> {
     this._fetchHistoryDays,
     this._observeTracker,
     this._manageGeofences,
+    this._addSimulatedDevice,
   ) : super(FleetMapState());
 
   final FetchFleetDevices _fetchDevices;
@@ -32,6 +34,7 @@ class FleetMapCubit extends Cubit<FleetMapState> {
   final FetchFleetHistoryDays _fetchHistoryDays;
   final ObserveTracker _observeTracker;
   final ManageFleetGeofences _manageGeofences;
+  final AddSimulatedDevice _addSimulatedDevice;
   StreamSubscription<TelemetryUpdate>? _telemetrySubscription;
   StreamSubscription<GeofenceEvent>? _geofenceAlertSubscription;
   StreamSubscription<TrackerConnectionStatus>? _statusSubscription;
@@ -39,6 +42,24 @@ class FleetMapCubit extends Cubit<FleetMapState> {
   int _historyRequestId = 0;
   int _historyDaysRequestId = 0;
   bool _initialized = false;
+
+  Future<void> addSimulatedDevice({
+    required String deviceId,
+    required String name,
+    required String imei,
+    required double startLat,
+    required double startLng,
+    required double endLat,
+    required double endLng,
+  }) => _addSimulatedDevice(
+    deviceId: deviceId,
+    name: name,
+    imei: imei,
+    startLat: startLat,
+    startLng: startLng,
+    endLat: endLat,
+    endLng: endLng,
+  );
 
   void initialize() {
     if (_initialized || isClosed) return;
@@ -420,7 +441,6 @@ class FleetMapCubit extends Cubit<FleetMapState> {
       state.copyWith(
         vehicles: vehicles,
         lastUpdate: DateTime.now(),
-        telemetryRevision: state.telemetryRevision + 1,
         lastTelemetryDeviceId: update.deviceId,
       ),
     );
@@ -436,7 +456,6 @@ class FleetMapCubit extends Cubit<FleetMapState> {
       state.copyWith(
         recentGeofenceAlerts: recentAlerts,
         lastGeofenceAlert: event,
-        geofenceAlertRevision: state.geofenceAlertRevision + 1,
       ),
     );
   }

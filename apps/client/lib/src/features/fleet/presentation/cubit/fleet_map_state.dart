@@ -28,13 +28,11 @@ class FleetMapState extends Equatable {
     this.searchQuery = '',
     this.isLoadingDevices = true,
     this.deviceLoadError,
-    this.telemetryRevision = 0,
     this.lastTelemetryDeviceId,
     this.isLoadingGeofences = false,
     this.isSavingGeofence = false,
     this.geofenceError,
     this.lastGeofenceAlert,
-    this.geofenceAlertRevision = 0,
   }) : vehicles = Map.unmodifiable(vehicles),
        historyPoints = List.unmodifiable(historyPoints),
        geofences = List.unmodifiable(geofences),
@@ -62,13 +60,11 @@ class FleetMapState extends Equatable {
   final String searchQuery;
   final bool isLoadingDevices;
   final String? deviceLoadError;
-  final int telemetryRevision;
   final String? lastTelemetryDeviceId;
   final bool isLoadingGeofences;
   final bool isSavingGeofence;
   final String? geofenceError;
   final GeofenceEvent? lastGeofenceAlert;
-  final int geofenceAlertRevision;
 
   List<VehicleTelemetry> get filteredVehicles {
     final query = searchQuery.trim().toLowerCase();
@@ -117,7 +113,6 @@ class FleetMapState extends Equatable {
     bool? isLoadingDevices,
     String? deviceLoadError,
     bool clearDeviceLoadError = false,
-    int? telemetryRevision,
     String? lastTelemetryDeviceId,
     bool clearLastTelemetryDeviceId = false,
     bool? isLoadingGeofences,
@@ -125,7 +120,6 @@ class FleetMapState extends Equatable {
     String? geofenceError,
     bool clearGeofenceError = false,
     GeofenceEvent? lastGeofenceAlert,
-    int? geofenceAlertRevision,
   }) => FleetMapState(
     vehicles: vehicles ?? this.vehicles,
     historyPoints: historyPoints ?? this.historyPoints,
@@ -156,7 +150,6 @@ class FleetMapState extends Equatable {
     deviceLoadError: clearDeviceLoadError
         ? null
         : deviceLoadError ?? this.deviceLoadError,
-    telemetryRevision: telemetryRevision ?? this.telemetryRevision,
     lastTelemetryDeviceId: clearLastTelemetryDeviceId
         ? null
         : lastTelemetryDeviceId ?? this.lastTelemetryDeviceId,
@@ -166,7 +159,6 @@ class FleetMapState extends Equatable {
         ? null
         : geofenceError ?? this.geofenceError,
     lastGeofenceAlert: lastGeofenceAlert ?? this.lastGeofenceAlert,
-    geofenceAlertRevision: geofenceAlertRevision ?? this.geofenceAlertRevision,
   );
 
   @override
@@ -191,12 +183,10 @@ class FleetMapState extends Equatable {
     searchQuery,
     isLoadingDevices,
     deviceLoadError,
-    telemetryRevision,
     lastTelemetryDeviceId,
     isLoadingGeofences,
     isSavingGeofence,
     geofenceError,
     lastGeofenceAlert,
-    geofenceAlertRevision,
   ];
 }

@@ -6,6 +6,7 @@ import '../../features/fleet/data/data_sources/tracker_remote_data_source.dart';
 import '../../features/fleet/data/data_sources/tracker_socket_data_source.dart';
 import '../../features/fleet/data/repositories/fleet_repository_impl.dart';
 import '../../features/fleet/data/repositories/telemetry_repository_impl.dart';
+import '../../features/fleet/domain/use_cases/add_simulated_device.dart';
 import '../../features/fleet/domain/use_cases/fetch_fleet_devices.dart';
 import '../../features/fleet/domain/use_cases/fetch_fleet_history.dart';
 import '../../features/fleet/domain/use_cases/fetch_fleet_history_days.dart';
@@ -27,5 +28,6 @@ FleetMapCubit createFleetMapCubit(AppConfig config) {
     FetchFleetHistoryDays(fleetRepository),
     ObserveTracker(telemetryRepository),
     ManageFleetGeofences(fleetRepository),
+    AddSimulatedDevice(fleetRepository),
   );
 }

@@ -1,12 +1,11 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../data/data_sources/tracker_remote_data_source.dart';
+import '../../domain/failures/tracker_request_failure.dart';
+import '../cubit/fleet_map_cubit.dart';
 
 class AddDeviceDialog extends StatefulWidget {
-  const AddDeviceDialog({super.key, required this.dataSource});
-
-  final TrackerRemoteDataSource dataSource;
+  const AddDeviceDialog({super.key});
 
   @override
   State<AddDeviceDialog> createState() => _AddDeviceDialogState();
@@ -26,8 +25,15 @@ class _AddDeviceDialogState extends State<AddDeviceDialog> {
 
   @override
   void dispose() {
-    for (final controller in [_idController, _nameController, _imeiController,
-      _startLatController, _startLngController, _endLatController, _endLngController]) {
+    for (final controller in [
+      _idController,
+      _nameController,
+      _imeiController,
+      _startLatController,
+      _startLngController,
+      _endLatController,
+      _endLngController,
+    ]) {
       controller.dispose();
     }
     super.dispose();
@@ -35,9 +41,12 @@ class _AddDeviceDialogState extends State<AddDeviceDialog> {
 
   Future<void> _submit() async {
     if (_isSubmitting || !_formKey.currentState!.validate()) return;
-    setState(() { _isSubmitting = true; _error = null; });
+    setState(() {
+      _isSubmitting = true;
+      _error = null;
+    });
     try {
-      await widget.dataSource.createSimulatedDevice(
+      await context.read<FleetMapCubit>().addSimulatedDevice(
         deviceId: _idController.text.trim(),
         name: _nameController.text.trim(),
         imei: _imeiController.text.trim(),
@@ -47,9 +56,13 @@ class _AddDeviceDialogState extends State<AddDeviceDialog> {
         endLng: double.parse(_endLngController.text),
       );
       if (mounted) Navigator.of(context).pop(true);
-    } on DioException catch (error) {
-      final message = _requestErrorMessage(error);
-      if (mounted) setState(() { _error = message; _isSubmitting = false; });
+    } on TrackerRequestFailure catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error.message;
+          _isSubmitting = false;
+        });
+      }
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -58,21 +71,6 @@ class _AddDeviceDialogState extends State<AddDeviceDialog> {
         });
       }
     }
-  }
-
-  String _requestErrorMessage(DioException error) {
-    final body = error.response?.data;
-    if (body is Map) {
-      final message = body['error'] ?? body['message'];
-      if (message is String && message.isNotEmpty) return message;
-    }
-    if (body is String && body.trim().isNotEmpty) return body.trim();
-
-    if (error.response == null) {
-      final apiUrl = widget.dataSource.apiBaseUrl;
-      return 'Cannot reach the tracker service at $apiUrl. Check that it is running and that TRACKER_API_URL points to the correct host.';
-    }
-    return 'Tracker request failed (${error.response?.statusCode ?? 'unknown status'}): ${error.message ?? 'No error details returned.'}';
   }
 
   String? _required(String? value, String label) =>
@@ -88,11 +86,18 @@ class _AddDeviceDialogState extends State<AddDeviceDialog> {
     return null;
   }
 
-  Widget _coordinateField(TextEditingController controller, String label,
-      double min, double max) => TextFormField(
+  Widget _coordinateField(
+    TextEditingController controller,
+    String label,
+    double min,
+    double max,
+  ) => TextFormField(
     controller: controller,
     decoration: InputDecoration(labelText: label),
-    keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+    keyboardType: const TextInputType.numberWithOptions(
+      decimal: true,
+      signed: true,
+    ),
     validator: (value) => _coordinate(value, label, min, max),
   );
 
@@ -104,24 +109,113 @@ class _AddDeviceDialogState extends State<AddDeviceDialog> {
       child: Form(
         key: _formKey,
         child: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextFormField(controller: _idController, decoration: const InputDecoration(labelText: 'Vehicle ID (e.g. TRK-0006)'), validator: (value) => _required(value, 'Vehicle ID'), textCapitalization: TextCapitalization.characters),
-            TextFormField(controller: _nameController, decoration: const InputDecoration(labelText: 'Vehicle name'), validator: (value) => _required(value, 'Vehicle name')),
-            TextFormField(controller: _imeiController, decoration: const InputDecoration(labelText: 'IMEI'), validator: (value) => _required(value, 'IMEI'), keyboardType: TextInputType.number),
-            const SizedBox(height: 12),
-            const Align(alignment: Alignment.centerLeft, child: Text('Start location', style: TextStyle(fontWeight: FontWeight.w700))),
-            Row(children: [Expanded(child: _coordinateField(_startLatController, 'Latitude', -90, 90)), const SizedBox(width: 12), Expanded(child: _coordinateField(_startLngController, 'Longitude', -180, 180))]),
-            const SizedBox(height: 12),
-            const Align(alignment: Alignment.centerLeft, child: Text('End location', style: TextStyle(fontWeight: FontWeight.w700))),
-            Row(children: [Expanded(child: _coordinateField(_endLatController, 'Latitude', -90, 90)), const SizedBox(width: 12), Expanded(child: _coordinateField(_endLngController, 'Longitude', -180, 180))]),
-            if (_error != null) ...[const SizedBox(height: 12), Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))],
-          ]),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _idController,
+                decoration: const InputDecoration(
+                  labelText: 'Vehicle ID (e.g. TRK-0006)',
+                ),
+                validator: (value) => _required(value, 'Vehicle ID'),
+                textCapitalization: TextCapitalization.characters,
+              ),
+              TextFormField(
+                controller: _nameController,
+                decoration: const InputDecoration(labelText: 'Vehicle name'),
+                validator: (value) => _required(value, 'Vehicle name'),
+              ),
+              TextFormField(
+                controller: _imeiController,
+                decoration: const InputDecoration(labelText: 'IMEI'),
+                validator: (value) => _required(value, 'IMEI'),
+                keyboardType: TextInputType.number,
+              ),
+              const SizedBox(height: 12),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Start location',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: _coordinateField(
+                      _startLatController,
+                      'Latitude',
+                      -90,
+                      90,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _coordinateField(
+                      _startLngController,
+                      'Longitude',
+                      -180,
+                      180,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'End location',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: _coordinateField(
+                      _endLatController,
+                      'Latitude',
+                      -90,
+                      90,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _coordinateField(
+                      _endLngController,
+                      'Longitude',
+                      -180,
+                      180,
+                    ),
+                  ),
+                ],
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     ),
     actions: [
-      TextButton(onPressed: _isSubmitting ? null : () => Navigator.pop(context), child: const Text('Cancel')),
-      FilledButton.icon(onPressed: _isSubmitting ? null : _submit, icon: _isSubmitting ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.play_arrow), label: Text(_isSubmitting ? 'Starting…' : 'Add vehicle')),
+      TextButton(
+        onPressed: _isSubmitting ? null : () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton.icon(
+        onPressed: _isSubmitting ? null : _submit,
+        icon: _isSubmitting
+            ? const SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.play_arrow),
+        label: Text(_isSubmitting ? 'Starting…' : 'Add vehicle'),
+      ),
     ],
   );
 }

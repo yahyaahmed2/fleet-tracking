@@ -9,7 +9,9 @@ import 'package:client/src/features/fleet/domain/entities/telemetry_update.dart'
 import 'package:client/src/features/fleet/domain/entities/tracker_connection_status.dart';
 import 'package:client/src/features/fleet/domain/entities/vehicle_telemetry.dart';
 import 'package:client/src/features/fleet/domain/repositories/fleet_repository.dart';
+import 'package:client/src/features/fleet/domain/repositories/tracker_repository.dart';
 import 'package:client/src/features/fleet/domain/repositories/telemetry_repository.dart';
+import 'package:client/src/features/fleet/domain/use_cases/add_simulated_device.dart';
 import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_devices.dart';
 import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_history.dart';
 import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_history_days.dart';
@@ -18,7 +20,7 @@ import 'package:client/src/features/fleet/domain/use_cases/observe_tracker.dart'
 import 'package:client/src/features/fleet/presentation/cubit/fleet_map_cubit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _FleetRepository implements FleetRepository {
+class _FleetRepository implements FleetRepository, TrackerRepository {
   _FleetRepository({
     this.devices = const [],
     this.historyDays = const [],
@@ -32,6 +34,28 @@ class _FleetRepository implements FleetRepository {
   final List<FleetHistoryPoint> historyPoints;
   final List<GeofenceEvent> geofenceEvents;
   final List<FleetGeofence> geofences;
+  Map<String, Object?>? simulatedDeviceArguments;
+
+  @override
+  Future<void> addSimulatedDevice({
+    required String deviceId,
+    required String name,
+    required String imei,
+    required double startLat,
+    required double startLng,
+    required double endLat,
+    required double endLng,
+  }) async {
+    simulatedDeviceArguments = {
+      'deviceId': deviceId,
+      'name': name,
+      'imei': imei,
+      'startLat': startLat,
+      'startLng': startLng,
+      'endLat': endLat,
+      'endLng': endLng,
+    };
+  }
 
   @override
   Future<List<FleetDevice>> fetchDevices() async => devices;
@@ -129,7 +153,7 @@ class _TelemetryRepository implements TelemetryRepository {
 }
 
 FleetMapCubit _createCubit(
-  FleetRepository fleetRepository,
+  _FleetRepository fleetRepository,
   TelemetryRepository telemetryRepository,
 ) => FleetMapCubit(
   FetchFleetDevices(fleetRepository),
@@ -137,6 +161,7 @@ FleetMapCubit _createCubit(
   FetchFleetHistoryDays(fleetRepository),
   ObserveTracker(telemetryRepository),
   ManageFleetGeofences(fleetRepository),
+  AddSimulatedDevice(fleetRepository),
 );
 
 FleetDevice _device() => FleetDevice(
@@ -177,6 +202,32 @@ void main() {
     await cubit.close();
   });
 
+  test('adds a simulated device through the domain use case', () async {
+    final repository = _FleetRepository();
+    final cubit = _createCubit(repository, _TelemetryRepository());
+
+    await cubit.addSimulatedDevice(
+      deviceId: 'TRK-2',
+      name: 'Truck 2',
+      imei: '123456789012345',
+      startLat: 30,
+      startLng: 31,
+      endLat: 32,
+      endLng: 33,
+    );
+
+    expect(repository.simulatedDeviceArguments, {
+      'deviceId': 'TRK-2',
+      'name': 'Truck 2',
+      'imei': '123456789012345',
+      'startLat': 30.0,
+      'startLng': 31.0,
+      'endLat': 32.0,
+      'endLng': 33.0,
+    });
+    await cubit.close();
+  });
+
   test(
     'loads available days when focusing and selects the newest day',
     () async {
@@ -204,7 +255,7 @@ void main() {
     final cubit = _createCubit(_FleetRepository(), telemetryRepository);
     cubit.initialize();
     final updatedState = cubit.stream.firstWhere(
-      (state) => state.telemetryRevision == 1,
+      (state) => state.lastTelemetryDeviceId == 'TRK-2',
     );
     telemetryRepository._telemetry.add(
       const TelemetryUpdate(
@@ -250,7 +301,7 @@ void main() {
       );
       cubit.initialize();
       final alertState = cubit.stream.firstWhere(
-        (state) => state.geofenceAlertRevision == 1,
+        (state) => state.lastGeofenceAlert == event,
       );
       telemetryRepository._geofenceAlerts.add(event);
       final liveState = await alertState.timeout(const Duration(seconds: 1));

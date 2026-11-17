@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 
 /// Runtime endpoints shared by the app's feature modules.
 class AppConfig {
+  final String apiUrl;
+  final String socketUrl;
   const AppConfig({required this.apiUrl, required this.socketUrl});
 
   factory AppConfig.fromEnvironment() {
@@ -17,7 +19,4 @@ class AppConfig {
       socketUrl: socketOverride.isNotEmpty ? socketOverride : apiUrl,
     );
   }
-
-  final String apiUrl;
-  final String socketUrl;
 }

@@ -9,13 +9,14 @@ import 'package:client/src/features/fleet/domain/entities/geofence_event.dart';
 import 'package:client/src/features/fleet/domain/entities/telemetry_update.dart';
 import 'package:client/src/features/fleet/domain/entities/tracker_connection_status.dart';
 import 'package:client/src/features/fleet/domain/repositories/fleet_repository.dart';
+import 'package:client/src/features/fleet/domain/repositories/tracker_repository.dart';
 import 'package:client/src/features/fleet/domain/repositories/telemetry_repository.dart';
+import 'package:client/src/features/fleet/domain/use_cases/add_simulated_device.dart';
 import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_devices.dart';
 import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_history.dart';
 import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_history_days.dart';
 import 'package:client/src/features/fleet/domain/use_cases/manage_fleet_geofences.dart';
 import 'package:client/src/features/fleet/domain/use_cases/observe_tracker.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,7 +24,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import 'package:client/src/features/fleet/presentation/cubit/fleet_map_cubit.dart';
 
-class _FakeFleetRepository implements FleetRepository {
+class _FakeFleetRepository implements FleetRepository, TrackerRepository {
   _FakeFleetRepository(
     this.fetch, {
     this.history = const [],
@@ -40,6 +41,17 @@ class _FakeFleetRepository implements FleetRepository {
   int historyRequests = 0;
   DateTime? requestedHistoryFrom;
   DateTime? requestedHistoryTo;
+
+  @override
+  Future<void> addSimulatedDevice({
+    required String deviceId,
+    required String name,
+    required String imei,
+    required double startLat,
+    required double startLng,
+    required double endLat,
+    required double endLng,
+  }) async {}
 
   @override
   Future<List<FleetDevice>> fetchDevices() => fetch();
@@ -132,20 +144,18 @@ class _FakeTelemetryRepository implements TelemetryRepository {
   Future<void> dispose() async {}
 }
 
-FleetMapCubit _cubit(FleetRepository repository) => FleetMapCubit(
+FleetMapCubit _cubit(_FakeFleetRepository repository) => FleetMapCubit(
   FetchFleetDevices(repository),
   FetchFleetHistory(repository),
   FetchFleetHistoryDays(repository),
   ObserveTracker(_FakeTelemetryRepository()),
   ManageFleetGeofences(repository),
+  AddSimulatedDevice(repository),
 );
 
-Widget _fleetMap(FleetRepository repository) => BlocProvider(
+Widget _fleetMap(_FakeFleetRepository repository) => BlocProvider(
   create: (_) => _cubit(repository)..initialize(),
-  child: FleetMapPage(
-    socketUrl: 'http://localhost:3000',
-    apiClient: Dio(),
-  ),
+  child: FleetMapPage(socketUrl: 'http://localhost:3000'),
 );
 
 FleetDevice _device() => FleetDevice(

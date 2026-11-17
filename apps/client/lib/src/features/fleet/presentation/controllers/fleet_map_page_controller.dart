@@ -1,0 +1,154 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+
+import '../../domain/entities/geo_point.dart';
+import '../../domain/entities/geofence_event.dart';
+import '../../domain/entities/vehicle_telemetry.dart';
+import '../cubit/fleet_map_cubit.dart';
+import '../cubit/fleet_map_state.dart';
+import '../widgets/add_device_dialog.dart';
+import 'geofence_actions.dart';
+import 'geofence_drawing_controller.dart';
+import 'map_camera_controller.dart';
+import 'marker_animator.dart';
+
+class FleetMapPageController {
+  FleetMapPageController({required TickerProvider vsync})
+    : markerAnimator = MarkerAnimator(vsync: vsync),
+      drawingController = GeofenceDrawingController(),
+      cameraController = MapCameraController(),
+      geofenceActions = const GeofenceActions(),
+      searchController = TextEditingController();
+
+  final MarkerAnimator markerAnimator;
+  final GeofenceDrawingController drawingController;
+  final MapCameraController cameraController;
+  final GeofenceActions geofenceActions;
+  final TextEditingController searchController;
+
+  String? _lastPlaybackDeviceId;
+  String? _fittedPlaybackDeviceId;
+
+  Future<void> addVehicle(BuildContext context) async {
+    final cubit = context.read<FleetMapCubit>();
+    final added = await showDialog<bool>(
+      context: context,
+      builder: (_) =>
+          BlocProvider.value(value: cubit, child: const AddDeviceDialog()),
+    );
+    if (added != true || !context.mounted) return;
+    await cubit.loadDevices();
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vehicle added. Simulation started.')),
+      );
+    }
+  }
+
+  void handleGeofenceAlert(BuildContext context, FleetMapState state) {
+    final event = state.lastGeofenceAlert;
+    if (event == null) return;
+    final entered = event.transition == GeofenceTransition.enter;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          backgroundColor: entered
+              ? const Color(0xFF168A5B)
+              : const Color(0xFFB63D32),
+          content: Text(
+            '${event.deviceId} ${entered ? 'entered' : 'left'} ${event.geofenceName}',
+          ),
+        ),
+      );
+  }
+
+  void handlePlayback(FleetMapState state) {
+    final previousDeviceId = _lastPlaybackDeviceId;
+    final deviceId = state.historyPlaybackDeviceId;
+    _lastPlaybackDeviceId = deviceId;
+    if (deviceId != previousDeviceId) _fittedPlaybackDeviceId = null;
+
+    if (deviceId != null && state.historyPoints.isNotEmpty) {
+      if (_fittedPlaybackDeviceId != deviceId) {
+        _fittedPlaybackDeviceId = deviceId;
+        unawaited(cameraController.fitPlayback(state));
+      } else {
+        unawaited(cameraController.followPlayback(state));
+      }
+    } else if (previousDeviceId != null && deviceId == null) {
+      final vehicle = state.vehicle(
+        state.followDeviceId ?? state.selectedDeviceId,
+      );
+      if (vehicle != null) {
+        unawaited(
+          cameraController.moveTo(_toLatLng(vehicle.position), zoom: 15),
+        );
+      }
+    }
+  }
+
+  void handleTelemetry(FleetMapState state) {
+    final vehicle = state.vehicle(state.lastTelemetryDeviceId);
+    if (vehicle == null) return;
+    markerAnimator.animateTo(vehicle);
+    if (state.historyPlaybackDeviceId == null &&
+        state.followDeviceId == vehicle.deviceId) {
+      unawaited(cameraController.moveTo(_toLatLng(vehicle.position)));
+    }
+  }
+
+  void onMapTap(BuildContext context, LatLng location) {
+    final circleDraft = drawingController.placeCircle();
+    if (circleDraft != null) {
+      unawaited(geofenceActions.createCircle(context, location, circleDraft));
+    } else {
+      drawingController.addPolygonPoint(location);
+    }
+  }
+
+  void finishPolygonDrawing(BuildContext context) {
+    final draft = drawingController.finishPolygon();
+    if (draft != null) {
+      unawaited(geofenceActions.createPolygon(context, draft));
+    }
+  }
+
+  Future<void> focusVehicle(
+    BuildContext context,
+    VehicleTelemetry vehicle,
+  ) async {
+    unawaited(context.read<FleetMapCubit>().focusVehicle(vehicle));
+    await cameraController.moveTo(_toLatLng(vehicle.position), zoom: 15);
+  }
+
+  void onMapCreated(GoogleMapController controller, FleetMapState state) {
+    cameraController.attach(controller);
+    if (state.historyPlaybackDeviceId != null &&
+        state.historyPoints.isNotEmpty) {
+      unawaited(cameraController.fitPlayback(state));
+    } else if (state.historyPlaybackDeviceId == null) {
+      final vehicle = state.vehicle(
+        state.followDeviceId ?? state.selectedDeviceId,
+      );
+      if (vehicle != null) {
+        unawaited(
+          cameraController.moveTo(_toLatLng(vehicle.position), zoom: 15),
+        );
+      }
+    }
+  }
+
+  void dispose() {
+    markerAnimator.dispose();
+    drawingController.dispose();
+    cameraController.dispose();
+    searchController.dispose();
+  }
+
+  static LatLng _toLatLng(GeoPoint point) =>
+      LatLng(point.latitude, point.longitude);
+}

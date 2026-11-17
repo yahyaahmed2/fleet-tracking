@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../core/network/tracker_api_client.dart';
 
 import '../core/config/app_config.dart';
 import '../core/theme/app_theme.dart';
@@ -19,10 +18,7 @@ class FleetApp extends StatelessWidget {
     theme: AppTheme.light,
     home: BlocProvider(
       create: (_) => createFleetMapCubit(_config)..initialize(),
-      child: FleetMapPage(
-        socketUrl: _config.socketUrl,
-        apiClient: TrackerApiClient.create(baseUrl: _config.apiUrl),
-      ),
+      child: FleetMapPage(socketUrl: _config.socketUrl),
     ),
   );
 }

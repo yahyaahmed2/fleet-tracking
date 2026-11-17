@@ -1,13 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/entities/fleet_geofence.dart';
-
-class CircleGeofenceDraft {
-  const CircleGeofenceDraft({required this.name, required this.radiusMeters});
-
-  final String name;
-  final double radiusMeters;
-}
+import '../models/geofence_drawing_draft.dart';
 
 abstract final class GeofenceDialogs {
   static Future<CircleGeofenceDraft?> showCircleDetails(

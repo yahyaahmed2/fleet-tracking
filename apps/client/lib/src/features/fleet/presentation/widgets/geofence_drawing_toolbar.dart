@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-enum GeofenceDrawingMode { circle, polygon }
+import '../models/geofence_drawing_draft.dart';
 
 class GeofenceDrawingToolbar extends StatelessWidget {
   const GeofenceDrawingToolbar({
