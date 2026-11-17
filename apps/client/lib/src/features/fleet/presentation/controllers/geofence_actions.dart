@@ -71,16 +71,10 @@ class GeofenceActions {
     LatLng center,
     CircleGeofenceDraft draft,
   ) async {
-    final saved = await context.read<FleetMapCubit>().createGeofence(
-      FleetGeofence(
-        name: draft.name,
-        shape: GeofenceShape.circle,
-        center: GeoPoint(
-          latitude: center.latitude,
-          longitude: center.longitude,
-        ),
-        radiusMeters: draft.radiusMeters,
-      ),
+    final saved = await context.read<FleetMapCubit>().createCircleGeofence(
+      name: draft.name,
+      center: GeoPoint(latitude: center.latitude, longitude: center.longitude),
+      radiusMeters: draft.radiusMeters,
     );
     if (context.mounted) {
       _showResult(context, saved, successMessage: 'Geofence created.');
@@ -91,19 +85,14 @@ class GeofenceActions {
     BuildContext context,
     PolygonGeofenceDraft draft,
   ) async {
-    final saved = await context.read<FleetMapCubit>().createGeofence(
-      FleetGeofence(
-        name: draft.name,
-        shape: GeofenceShape.polygon,
-        vertices: draft.points
-            .map(
-              (point) => GeoPoint(
-                latitude: point.latitude,
-                longitude: point.longitude,
-              ),
-            )
-            .toList(),
-      ),
+    final saved = await context.read<FleetMapCubit>().createPolygonGeofence(
+      name: draft.name,
+      vertices: draft.points
+          .map(
+            (point) =>
+                GeoPoint(latitude: point.latitude, longitude: point.longitude),
+          )
+          .toList(),
     );
     if (context.mounted) {
       _showResult(context, saved, successMessage: 'Geofence created.');

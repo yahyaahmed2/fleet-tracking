@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../domain/entities/fleet_device.dart';
 import '../../domain/entities/fleet_geofence.dart';
+import '../../domain/entities/geo_point.dart';
 import '../../domain/entities/geofence_event.dart';
 import '../../domain/entities/telemetry_update.dart';
 import '../../domain/entities/tracker_connection_status.dart';
@@ -138,6 +139,26 @@ class FleetMapCubit extends Cubit<FleetMapState> {
       );
     }
   }
+
+  Future<bool> createCircleGeofence({
+    required String name,
+    required GeoPoint center,
+    required double radiusMeters,
+  }) => createGeofence(
+    FleetGeofence(
+      name: name,
+      shape: GeofenceShape.circle,
+      center: center,
+      radiusMeters: radiusMeters,
+    ),
+  );
+
+  Future<bool> createPolygonGeofence({
+    required String name,
+    required List<GeoPoint> vertices,
+  }) => createGeofence(
+    FleetGeofence(name: name, shape: GeofenceShape.polygon, vertices: vertices),
+  );
 
   Future<bool> createGeofence(FleetGeofence geofence) =>
       _runGeofenceMutation(() async {
