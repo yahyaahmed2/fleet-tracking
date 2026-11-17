@@ -1,136 +1,134 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../domain/entities/fleet_geofence.dart';
 import '../../domain/entities/geofence_event.dart';
-import '../cubit/fleet_map_cubit.dart';
 import '../cubit/fleet_map_state.dart';
 
 class GeofenceManagerSheet extends StatelessWidget {
   const GeofenceManagerSheet({
     super.key,
+    required this.state,
     required this.onDrawCircle,
     required this.onDrawPolygon,
     required this.onEdit,
     required this.onAssignDevices,
     required this.onDelete,
     required this.onRefresh,
+    required this.onToggleActive,
   });
 
+  final FleetMapState state;
   final VoidCallback onDrawCircle;
   final VoidCallback onDrawPolygon;
   final ValueChanged<FleetGeofence> onEdit;
   final ValueChanged<FleetGeofence> onAssignDevices;
   final ValueChanged<FleetGeofence> onDelete;
   final VoidCallback onRefresh;
+  final Future<bool> Function(FleetGeofence geofence, {required bool active})
+  onToggleActive;
 
   @override
-  Widget build(
-    BuildContext context,
-  ) => BlocBuilder<FleetMapCubit, FleetMapState>(
-    builder: (context, state) => SafeArea(
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.72,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Geofences',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Refresh geofences',
-                    onPressed: state.isLoadingGeofences ? null : onRefresh,
-                    icon: const Icon(Icons.refresh),
-                  ),
-                  IconButton(
-                    tooltip: 'Close geofences',
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-              if (state.geofenceError != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+  Widget build(BuildContext context) => SafeArea(
+    child: SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.72,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Expanded(
                   child: Text(
-                    state.geofenceError!,
-                    style: const TextStyle(color: Color(0xFF9B3027)),
+                    'Geofences',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
                   ),
                 ),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: state.isSavingGeofence ? null : onDrawCircle,
-                      icon: const Icon(Icons.circle_outlined),
-                      label: const Text('Draw circle'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: state.isSavingGeofence ? null : onDrawPolygon,
-                      icon: const Icon(Icons.polyline),
-                      label: const Text('Draw polygon'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Expanded(
-                child: state.isLoadingGeofences && state.geofences.isEmpty
-                    ? const Center(child: CircularProgressIndicator())
-                    : state.geofences.isEmpty
-                    ? const Center(
-                        child: Text('No geofences yet. Draw one on the map.'),
-                      )
-                    : ListView.separated(
-                        itemCount: state.geofences.length,
-                        separatorBuilder: (_, _) => const Divider(height: 1),
-                        itemBuilder: (context, index) {
-                          final geofence = state.geofences[index];
-                          return _GeofenceTile(
-                            geofence: geofence,
-                            enabled: !state.isSavingGeofence,
-                            onEdit: () => onEdit(geofence),
-                            onAssign: () => onAssignDevices(geofence),
-                            onDelete: () => onDelete(geofence),
-                            onActiveChanged: (active) => context
-                                .read<FleetMapCubit>()
-                                .updateGeofence(geofence, active: active),
-                          );
-                        },
-                      ),
-              ),
-              if (state.recentGeofenceAlerts.isNotEmpty) ...[
-                const Divider(),
-                const Text(
-                  'Recent alerts',
-                  style: TextStyle(fontWeight: FontWeight.w700),
+                IconButton(
+                  tooltip: 'Refresh geofences',
+                  onPressed: state.isLoadingGeofences ? null : onRefresh,
+                  icon: const Icon(Icons.refresh),
                 ),
-                const SizedBox(height: 4),
-                SizedBox(
-                  height: 82,
-                  child: ListView(
-                    children: state.recentGeofenceAlerts
-                        .take(3)
-                        .map(_RecentAlertTile.new)
-                        .toList(),
+                IconButton(
+                  tooltip: 'Close geofences',
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+            if (state.geofenceError != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  state.geofenceError!,
+                  style: const TextStyle(color: Color(0xFF9B3027)),
+                ),
+              ),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: state.isSavingGeofence ? null : onDrawCircle,
+                    icon: const Icon(Icons.circle_outlined),
+                    label: const Text('Draw circle'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: state.isSavingGeofence ? null : onDrawPolygon,
+                    icon: const Icon(Icons.polyline),
+                    label: const Text('Draw polygon'),
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: state.isLoadingGeofences && state.geofences.isEmpty
+                  ? const Center(child: CircularProgressIndicator())
+                  : state.geofences.isEmpty
+                  ? const Center(
+                      child: Text('No geofences yet. Draw one on the map.'),
+                    )
+                  : ListView.separated(
+                      itemCount: state.geofences.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final geofence = state.geofences[index];
+                        return _GeofenceTile(
+                          geofence: geofence,
+                          enabled: !state.isSavingGeofence,
+                          onEdit: () => onEdit(geofence),
+                          onAssign: () => onAssignDevices(geofence),
+                          onDelete: () => onDelete(geofence),
+                          onActiveChanged: (active) => unawaited(
+                            onToggleActive(geofence, active: active),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            if (state.recentGeofenceAlerts.isNotEmpty) ...[
+              const Divider(),
+              const Text(
+                'Recent alerts',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              SizedBox(
+                height: 82,
+                child: ListView(
+                  children: state.recentGeofenceAlerts
+                      .take(3)
+                      .map(_RecentAlertTile.new)
+                      .toList(),
+                ),
+              ),
             ],
-          ),
+          ],
         ),
       ),
     ),

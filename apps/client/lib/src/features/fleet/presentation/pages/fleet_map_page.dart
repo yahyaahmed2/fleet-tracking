@@ -80,6 +80,22 @@ class _FleetMapPageState extends State<FleetMapPage>
                       unawaited(_controller.focusVehicle(context, vehicle)),
                   onAddVehicle: () =>
                       unawaited(_controller.addVehicle(context)),
+                  onRetry: () =>
+                      unawaited(context.read<FleetMapCubit>().loadDevices()),
+                  onSearchChanged: (query) =>
+                      context.read<FleetMapCubit>().setSearchQuery(query),
+                  onStopFollowing: () =>
+                      context.read<FleetMapCubit>().stopFollowing(),
+                  onHistoryDaySelected: (day) =>
+                      context.read<FleetMapCubit>().selectHistoryDay(day),
+                  onPlayHistory: (selectedVehicle) async {
+                    final selectedDay = state.selectedHistoryDay;
+                    if (selectedDay == null) return;
+                    await context.read<FleetMapCubit>().loadHistory(
+                      selectedVehicle,
+                      day: selectedDay,
+                    );
+                  },
                   drawingMode: _controller.drawingController.mode,
                   polygonPointCount:
                       _controller.drawingController.polygonPointCount,

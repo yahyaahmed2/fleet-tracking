@@ -7,6 +7,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../domain/entities/fleet_geofence.dart';
 import '../../domain/entities/geo_point.dart';
 import '../cubit/fleet_map_cubit.dart';
+import '../cubit/fleet_map_state.dart';
 import '../models/geofence_drawing_draft.dart';
 import '../widgets/geofence_dialogs.dart';
 import '../widgets/geofence_manager_sheet.dart';
@@ -25,21 +26,26 @@ class GeofenceActions {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (context) => BlocProvider.value(
-        value: cubit,
-        child: GeofenceManagerSheet(
-          onDrawCircle: () =>
-              unawaited(startCircleDrawing(pageContext, drawingController)),
-          onDrawPolygon: () =>
-              unawaited(startPolygonDrawing(pageContext, drawingController)),
-          onEdit: (geofence) => unawaited(rename(pageContext, geofence)),
-          onAssignDevices: (geofence) =>
-              unawaited(assignDevices(pageContext, geofence)),
-          onDelete: (geofence) =>
-              unawaited(confirmDelete(pageContext, geofence)),
-          onRefresh: () => unawaited(cubit.loadGeofences()),
-        ),
-      ),
+      builder: (context) =>
+          BlocSelector<FleetMapCubit, FleetMapState, FleetMapState>(
+            selector: (state) => state,
+            builder: (context, state) => GeofenceManagerSheet(
+              state: state,
+              onDrawCircle: () =>
+                  unawaited(startCircleDrawing(pageContext, drawingController)),
+              onDrawPolygon: () => unawaited(
+                startPolygonDrawing(pageContext, drawingController),
+              ),
+              onEdit: (geofence) => unawaited(rename(pageContext, geofence)),
+              onAssignDevices: (geofence) =>
+                  unawaited(assignDevices(pageContext, geofence)),
+              onDelete: (geofence) =>
+                  unawaited(confirmDelete(pageContext, geofence)),
+              onRefresh: () => unawaited(cubit.loadGeofences()),
+              onToggleActive: (geofence, {required active}) =>
+                  cubit.updateGeofence(geofence, active: active),
+            ),
+          ),
     );
   }
 

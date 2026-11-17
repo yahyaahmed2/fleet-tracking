@@ -1,10 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../domain/entities/vehicle_telemetry.dart';
-import '../cubit/fleet_map_cubit.dart';
 import '../cubit/fleet_map_state.dart';
 import '../models/geofence_drawing_draft.dart';
 import 'fleet_panel.dart';
@@ -22,6 +20,11 @@ class LiveOverlays extends StatelessWidget {
     required this.onManageGeofences,
     required this.onVehicleTap,
     required this.onAddVehicle,
+    required this.onRetry,
+    required this.onSearchChanged,
+    required this.onStopFollowing,
+    required this.onHistoryDaySelected,
+    required this.onPlayHistory,
     required this.drawingMode,
     required this.polygonPointCount,
     required this.onUndoDrawing,
@@ -35,6 +38,11 @@ class LiveOverlays extends StatelessWidget {
   final VoidCallback onManageGeofences;
   final ValueChanged<VehicleTelemetry> onVehicleTap;
   final VoidCallback onAddVehicle;
+  final VoidCallback onRetry;
+  final ValueChanged<String> onSearchChanged;
+  final VoidCallback onStopFollowing;
+  final ValueChanged<DateTime> onHistoryDaySelected;
+  final Future<void> Function(VehicleTelemetry selectedVehicle) onPlayHistory;
   final GeofenceDrawingMode? drawingMode;
   final int polygonPointCount;
   final VoidCallback onUndoDrawing;
@@ -43,7 +51,6 @@ class LiveOverlays extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cubit = context.read<FleetMapCubit>();
     final vehicles = state.filteredVehicles;
     final followedVehicle = state.vehicle(state.followDeviceId);
     final selectedVehicle = state.vehicle(state.selectedDeviceId);
@@ -87,9 +94,9 @@ class LiveOverlays extends StatelessWidget {
               lastUpdate: state.lastUpdate,
               isLoadingDevices: state.isLoadingDevices,
               deviceLoadError: state.deviceLoadError,
-              onRetry: () => cubit.loadDevices(),
+              onRetry: onRetry,
               onVehicleTap: onVehicleTap,
-              onSearchChanged: cubit.setSearchQuery,
+              onSearchChanged: onSearchChanged,
               onAddVehicle: onAddVehicle,
             ),
           ),
@@ -97,7 +104,7 @@ class LiveOverlays extends StatelessWidget {
         if (state.followDeviceId != null)
           FollowControl(
             vehicleName: followedVehicle?.name ?? state.followDeviceId!,
-            onStop: cubit.stopFollowing,
+            onStop: onStopFollowing,
           ),
         if (selectedVehicle != null)
           SafeArea(
@@ -113,13 +120,11 @@ class LiveOverlays extends StatelessWidget {
                   selectedDay: state.selectedHistoryDay,
                   isLoadingDays: state.isLoadingHistoryDays,
                   isLoadingPlayback: state.isLoadingHistory,
-                  onDaySelected: cubit.selectHistoryDay,
+                  onDaySelected: onHistoryDaySelected,
                   onPlay: () {
                     final selectedDay = state.selectedHistoryDay;
                     if (selectedDay == null) return;
-                    unawaited(
-                      cubit.loadHistory(selectedVehicle, day: selectedDay),
-                    );
+                    unawaited(onPlayHistory(selectedVehicle));
                   },
                 ),
               ),
