@@ -52,16 +52,31 @@ class FleetMapPageController {
     final event = state.lastGeofenceAlert;
     if (event == null) return;
     final entered = event.transition == GeofenceTransition.enter;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentMaterialBanner()
+      ..showMaterialBanner(
+        MaterialBanner(
           backgroundColor: entered
               ? const Color(0xFF168A5B)
               : const Color(0xFFB63D32),
           content: Text(
             '${event.deviceId} ${entered ? 'entered' : 'left'} ${event.geofenceName}',
+            style: const TextStyle(color: Colors.white),
           ),
+          leading: Icon(
+            entered ? Icons.login : Icons.logout,
+            color: Colors.white,
+          ),
+          actions: [
+            TextButton(
+              onPressed: messenger.hideCurrentMaterialBanner,
+              child: const Text(
+                'Dismiss',
+                style: TextStyle(color: Colors.white),
+              ),
+            ),
+          ],
         ),
       );
   }

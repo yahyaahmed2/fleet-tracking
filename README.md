@@ -1,16 +1,16 @@
-# Real-Time Fleet Tracking & Geofencing System
+# Fleet Tracking — Live Map, Playback & Geofences
 
-An end-to-end, high-frequency fleet telematics platform built with Node.js, RabbitMQ, MongoDB, Socket.IO, and Flutter. The system simulates telemetry generation, ingests and processes time-series geospatial data, evaluates real-time geofence events, and streams live movement and historical trip playback to cross-platform client applications.
+A local fleet tracking prototype with a Node.js telemetry simulator and tracker service, RabbitMQ, MongoDB, Socket.IO, and a Flutter client. The simulator publishes vehicle positions every two seconds; the tracker validates and stores them, serves history and geofence APIs, and streams position and geofence updates to connected clients.
 
 ---
 
 ## Key Features
 
-- **Real-Time Telemetry Ingestion**: High-throughput message queuing via RabbitMQ with publisher confirms, reconnect strategies, and dead-letter queueing (DLQ) for invalid payloads.
+- **Telemetry simulation and ingestion**: Five configured vehicles follow OSRM road routes when available (straight-line fallback), with smooth speed changes and occasional stops. The simulator publishes to RabbitMQ every two seconds using publisher confirms and retries broker connections. The tracker validates messages, drops duplicate message IDs, stores telemetry and device state, and sends invalid payloads to a dead-letter queue.
 - **Geospatial Processing & Geofencing**: Real-time evaluation of circular and polygonal geofence boundaries (enter/leave detection) using stateful transition tracking to prevent false event triggers.
 - **Live Streaming & WebSockets**: Low-latency vehicle position updates and geofence alerts pushed via Socket.IO.
-- **Historical Trip Playback**: RESTful API for querying time-series location data (up to 24-hour ranges) with route scrubbing, variable speed playback, and stop markers.
-- **Cross-Platform Client**: Built with Flutter for Web and Mobile with Google Maps geofence drawing and management, live enter/leave alerts, event-marked playback, smooth marker interpolation, and follow-mode camera controls.
+- **Historical trip playback**: REST API returns a device's points for ranges up to 24 hours with pagination. The client draws the route and supports play, pause, speed changes, and timeline scrubbing. Long-stop markers are not implemented.
+- **Flutter client**: One Flutter codebase for web and mobile, with live map markers, device search, follow mode, connection status, geofence drawing and management, and live enter/leave alerts. Cross-platform operation still needs verification in the target environment.
 
 ---
 
@@ -32,7 +32,7 @@ An end-to-end, high-frequency fleet telematics platform built with Node.js, Rabb
 
 ### Architectural Principles
 - **Decoupled Producers**: The simulator operates independently of storage and client layers, publishing strictly to the message broker.
-- **Single Writer Pattern**: The Tracker Service is the sole process responsible for persisting state to MongoDB and servicing client WebSocket connections.
+- **Tracker owns telemetry writes**: The tracker consumes telemetry and stores its history, latest device state, geofences, geofence state, and events. The device creation API also creates an initial device record before asking the simulator to start that device.
 - **Data Validation**: Strict runtime schema validation using Zod before data persistence or event evaluation.
 
 ---
@@ -76,7 +76,7 @@ Monorepo architecture managed with standard package tooling:
 └── README.md
 ```
 
-The tracker uses MVC-style controllers, models, and routes, with services
+The tracker uses controllers, models, and routes, with services
 handling application/data operations. The simulator follows the same separation
 for device state and orchestration. Neither backend has a views layer: the
 tracker serves JSON and Socket.IO, while the simulator publishes telemetry.
@@ -85,8 +85,8 @@ tracker serves JSON and Socket.IO, while the simulator publishes telemetry.
 
 ## Tech Stack
 
-- **Backend**: Node.js 24 (ES Modules), Express, Socket.IO 4, `amqplib`, `@turf/turf`, Zod, Native MongoDB Driver.
-- **Database & Messaging**: MongoDB 7.0 (Geospatial & Time-Series indexes), RabbitMQ 3.12 (AMQP).
+- **Backend**: Node.js 24 (ES Modules), Express, Socket.IO 4, `amqplib`, Zod, Mongoose.
+- **Database & Messaging**: MongoDB 7.0 and RabbitMQ (AMQP).
 - **Client**: Flutter (Web & Mobile), `google_maps_flutter`, `socket_io_client`, `dio`.
 - **Infrastructure**: Docker & Docker Compose.
 
@@ -158,6 +158,12 @@ Socket.IO as `geofence:alert`.
 
 ---
 
+## Current status and verification
+
+The repository contains implementations of the simulator, tracker HTTP and Socket.IO services, and the Flutter client. The backend test suite currently has 18 passing tests (`npm test`): telemetry message handling and validation, history parameter/query helpers, geofence shape validation, and circle/polygon geometry.
+
+The checked-in tests do not exercise a live Docker Compose stack, Flutter on web or mobile, MongoDB integration, or stateful geofence enter/leave transitions end to end. No demo artifact is included. Treat these as unverified until run and demonstrated in the target environment. Playback currently marks geofence enter/leave events on the map; long-stop markers are not implemented. Stretch rules (active hours, dwell time, and zone speed limits) are not implemented.
+
 ## Getting Started
 
 ### Prerequisites
@@ -191,13 +197,15 @@ so containers can connect.
 This is for isolated local development only; do not expose this broker outside
 your development machine or network.
 
-### Running with Docker Compose
+### Running backend and infrastructure with Docker Compose
 
-To build and launch the database, message broker, simulator, and backend service in detached mode:
+Compose starts MongoDB, RabbitMQ, the tracker service, and the simulator. The Flutter client is run separately. Copy the service environment files first, then start the stack:
 
 ```bash
 docker compose up --build -d
 ```
+
+The README setup commands assume this is run from the repository root. The services depend on OSRM for road routing when available; if it cannot be reached, the simulator uses a straight-line route.
 
 When upgrading an existing database to BSON timestamp storage, stop the existing tracker service and run the migration once before starting the updated service:
 
@@ -223,8 +231,7 @@ docker compose ps
 docker compose logs -f simulator tracker-service
 ```
 
-The simulator log should report a RabbitMQ connection, and the tracker log
-should report MongoDB and RabbitMQ connections followed by saved telemetry.
+The simulator log should report a RabbitMQ connection and telemetry publishing; the tracker log should report MongoDB and RabbitMQ connections and saved telemetry.
 Confirm messages are being stored:
 
 ```bash
@@ -270,9 +277,15 @@ For local development, set the service URLs in each `.env` file to use
 
 3. Run on the desired target platform:
 
+   The client is not a Compose service. Configure tracker URLs for the device running Flutter. Defaults are `http://127.0.0.1:3000` for web and most targets, and `http://10.0.2.2:3000` on an Android emulator. For a physical phone, use the host computer's reachable LAN address. The tracker must allow the web app origin through `API_CORS_ORIGIN`.
+
+   Google Maps requires a valid API key configured for each target (web, Android, and iOS). The web runner currently includes a literal key in `apps/client/web/index.html`; replace/configure it for your environment. The Android manifest also requires its own key. Do not commit production keys.
+
    - **Web**:
      ```bash
-     flutter run -d chrome
+     flutter run -d chrome \
+       --dart-define=TRACKER_API_URL=http://127.0.0.1:3000 \
+       --dart-define=TRACKER_SOCKET_URL=http://127.0.0.1:3000
      ```
    - **Mobile (iOS/Android)**:
      ```bash
@@ -289,10 +302,14 @@ For local development, set the service URLs in each `.env` file to use
 | :--- | :--- | :--- |
 | `GET` | `/health` | Readiness status for MongoDB and RabbitMQ connectivity |
 | `GET` | `/api/devices` | Returns each device's last position and last-seen time |
+| `POST` | `/api/devices/simulate` | Creates a device and requests a simulator route for it |
 | `GET` | `/api/devices/:id/history` | Fetches historical track points (Query params: `from`, `to`, `page`, `limit`) |
+| `GET` | `/api/devices/:id/history/days` | Lists UTC dates with history for a device |
 | `GET` | `/api/geofences` | Lists all defined geofence zones |
 | `POST` | `/api/geofences` | Creates a circular or polygonal geofence zone |
-| `GET` | `/api/geofences/events` | Retrieves enter/leave alert log history |
+| `GET` | `/api/geofence-events` | Retrieves enter/leave alert log history; supports `deviceId`, `geofenceId`, `from`, `to`, `page`, and `limit` |
+
+Geofence management also supports `GET /api/geofences/:id`, `PATCH /api/geofences/:id`, `DELETE /api/geofences/:id`, and `PUT /api/geofences/:id/devices` to replace assigned devices. Circle coordinates use `{ "center": { "lat": ..., "lng": ... }, "radiusMeters": ... }`; polygon vertices use `[longitude, latitude]` pairs.
 
 Invalid JSON and schema-invalid telemetry is preserved in the durable
 `telemetry_dead_letter_queue`. The original queue message is acknowledged only
@@ -309,7 +326,7 @@ after RabbitMQ confirms the DLQ publish; the reason is recorded in the
 
 ## Testing
 
-Run the backend tests:
+Run the backend tests (the service Dockerfiles use Node.js 24):
 
 ```bash
 npm test
@@ -317,10 +334,12 @@ npm test
 
 ---
 
-## Definition of Done Verification
+## Definition of Done checklist
 
-- [x] All core services spin up via single `docker compose up` command.
-- [x] Real-time vehicle location streaming verified end-to-end.
-- [x] Historical route playback with scrubbing timeline active.
-- [x] Geofence boundary enter/leave detection tested with zero duplicate event triggers.
-- [x] Flutter client operational across web and mobile viewports.
+- [x] Backend and infrastructure services are described in Docker Compose; Flutter is launched separately.
+- [x] Backend unit tests pass for telemetry handling, history parsing/query helpers, geofence validation, and geometry.
+- [ ] Run and verify the full Compose pipeline with live telemetry persisted in MongoDB.
+- [ ] Verify the configured Flutter app connects and works on web and a mobile target.
+- [ ] Add tests for stateful geofence enter/leave transitions, including duplicate and late points.
+- [ ] Verify playback stop markers or implement them (currently absent).
+- [ ] Present the live map, playback, and geofence alert demo to the team.
