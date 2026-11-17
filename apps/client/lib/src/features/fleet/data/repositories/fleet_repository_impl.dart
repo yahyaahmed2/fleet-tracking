@@ -1,9 +1,10 @@
 import 'package:dio/dio.dart';
 
+import '../../../../core/errors/either.dart';
+import '../../../../core/errors/failure.dart';
 import '../../domain/entities/fleet_device.dart';
 import '../../domain/entities/fleet_geofence.dart';
 import '../../domain/entities/fleet_history_point.dart';
-import '../../domain/failures/tracker_request_failure.dart';
 import '../../domain/entities/geofence_event.dart';
 import '../../domain/repositories/fleet_repository.dart';
 import '../../domain/repositories/tracker_repository.dart';
@@ -16,7 +17,7 @@ class FleetRepositoryImpl implements FleetRepository, TrackerRepository {
   final TrackerRemoteDataSource _remoteDataSource;
 
   @override
-  Future<void> addSimulatedDevice({
+  Future<Either<Failure, void>> addSimulatedDevice({
     required String deviceId,
     required String name,
     required String imei,
@@ -24,103 +25,158 @@ class FleetRepositoryImpl implements FleetRepository, TrackerRepository {
     required double startLng,
     required double endLat,
     required double endLng,
-  }) async {
-    try {
-      await _remoteDataSource.createSimulatedDevice(
-        deviceId: deviceId,
-        name: name,
-        imei: imei,
-        startLat: startLat,
-        startLng: startLng,
-        endLat: endLat,
-        endLng: endLng,
-      );
-    } on DioException catch (error) {
-      throw TrackerRequestFailure(_requestErrorMessage(error));
-    }
-  }
-
-  String _requestErrorMessage(DioException error) {
-    final body = error.response?.data;
-    if (body is Map) {
-      final message = body['error'] ?? body['message'];
-      if (message is String && message.isNotEmpty) return message;
-    }
-    if (body is String && body.trim().isNotEmpty) return body.trim();
-
-    if (error.response == null) {
-      final apiUrl = _remoteDataSource.apiBaseUrl;
-      return 'Cannot reach the tracker service at $apiUrl. Check that it is running and that TRACKER_API_URL points to the correct host.';
-    }
-    return 'Tracker request failed (${error.response?.statusCode ?? 'unknown status'}): ${error.message ?? 'No error details returned.'}';
-  }
+  }) => _guard(() async {
+    await _remoteDataSource.createSimulatedDevice(
+      deviceId: deviceId,
+      name: name,
+      imei: imei,
+      startLat: startLat,
+      startLng: startLng,
+      endLat: endLat,
+      endLng: endLng,
+    );
+  });
 
   @override
-  Future<List<FleetDevice>> fetchDevices() async =>
-      (await _remoteDataSource.fetchDevices())
-          .map((model) => model.toEntity())
-          .toList();
+  Future<Either<Failure, List<FleetDevice>>> fetchDevices() => _guard(
+    () async => (await _remoteDataSource.fetchDevices())
+        .map((model) => model.toEntity())
+        .toList(),
+  );
 
   @override
-  Future<List<DateTime>> fetchHistoryDays(String deviceId) =>
-      _remoteDataSource.fetchHistoryDays(deviceId);
+  Future<Either<Failure, List<DateTime>>> fetchHistoryDays(String deviceId) =>
+      _guard(() => _remoteDataSource.fetchHistoryDays(deviceId));
 
   @override
-  Future<List<FleetHistoryPoint>> fetchHistory(
+  Future<Either<Failure, List<FleetHistoryPoint>>> fetchHistory(
     String deviceId, {
     required DateTime from,
     required DateTime to,
     int limit = 1000,
-  }) async => (await _remoteDataSource.fetchHistory(
-    deviceId,
-    from: from,
-    to: to,
-    limit: limit,
-  )).map((model) => model.toEntity()).toList();
+  }) => _guard(
+    () async => (await _remoteDataSource.fetchHistory(
+      deviceId,
+      from: from,
+      to: to,
+      limit: limit,
+    )).map((model) => model.toEntity()).toList(),
+  );
 
   @override
-  Future<List<FleetGeofence>> fetchGeofences() async =>
-      (await _remoteDataSource.fetchGeofences())
-          .map((model) => model.geofence)
-          .toList();
+  Future<Either<Failure, List<FleetGeofence>>> fetchGeofences() => _guard(
+    () async => (await _remoteDataSource.fetchGeofences())
+        .map((model) => model.geofence)
+        .toList(),
+  );
 
   @override
-  Future<FleetGeofence> createGeofence(FleetGeofence geofence) async =>
-      (await _remoteDataSource.createGeofence(FleetGeofenceModel(geofence)))
-          .geofence;
+  Future<Either<Failure, FleetGeofence>> createGeofence(
+    FleetGeofence geofence,
+  ) => _guard(
+    () async =>
+        (await _remoteDataSource.createGeofence(FleetGeofenceModel(geofence)))
+            .geofence,
+  );
 
   @override
-  Future<FleetGeofence> updateGeofence(
+  Future<Either<Failure, FleetGeofence>> updateGeofence(
     String geofenceId, {
     String? name,
     bool? active,
-  }) async => (await _remoteDataSource.updateGeofence(
-    geofenceId,
-    name: name,
-    active: active,
-  )).geofence;
+  }) => _guard(
+    () async => (await _remoteDataSource.updateGeofence(
+      geofenceId,
+      name: name,
+      active: active,
+    )).geofence,
+  );
 
   @override
-  Future<FleetGeofence> assignGeofenceDevices(
+  Future<Either<Failure, FleetGeofence>> assignGeofenceDevices(
     String geofenceId,
     List<String> deviceIds,
-  ) async => (await _remoteDataSource.assignGeofenceDevices(
-    geofenceId,
-    deviceIds,
-  )).geofence;
+  ) => _guard(
+    () async => (await _remoteDataSource.assignGeofenceDevices(
+      geofenceId,
+      deviceIds,
+    )).geofence,
+  );
 
   @override
-  Future<void> deleteGeofence(String geofenceId) =>
-      _remoteDataSource.deleteGeofence(geofenceId);
+  Future<Either<Failure, void>> deleteGeofence(String geofenceId) =>
+      _guard(() => _remoteDataSource.deleteGeofence(geofenceId));
 
   @override
-  Future<List<GeofenceEvent>> fetchGeofenceEvents({
+  Future<Either<Failure, List<GeofenceEvent>>> fetchGeofenceEvents({
     required String deviceId,
     required DateTime from,
     required DateTime to,
-  }) async => (await _remoteDataSource.fetchGeofenceEvents(
-    deviceId: deviceId,
-    from: from,
-    to: to,
-  )).map((model) => model.event).toList();
+  }) => _guard(
+    () async => (await _remoteDataSource.fetchGeofenceEvents(
+      deviceId: deviceId,
+      from: from,
+      to: to,
+    )).map((model) => model.event).toList(),
+  );
+
+  Future<Either<Failure, T>> _guard<T>(Future<T> Function() action) async {
+    try {
+      final value = await action();
+      return Right(value);
+    } catch (error, stackTrace) {
+      final failure = error is DioException
+          ? _fromDioException(error, stackTrace)
+          : Failure.fromException(error, stackTrace);
+      return Left(failure);
+    }
+  }
+
+  Failure _fromDioException(DioException error, StackTrace stackTrace) {
+    final response = error.response;
+    final body = response?.data;
+    final bodyMessage = switch (body) {
+      Map() => body['error'] ?? body['message'],
+      String() => body.trim(),
+      _ => null,
+    };
+    final message = bodyMessage is String && bodyMessage.isNotEmpty
+        ? bodyMessage
+        : response == null
+        ? 'Cannot reach the tracker service at ${_remoteDataSource.apiBaseUrl}. Check that it is running and that TRACKER_API_URL points to the correct host.'
+        : 'Tracker request failed (${response.statusCode ?? 'unknown status'}): ${error.message ?? 'No error details returned.'}';
+
+    if (error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.sendTimeout ||
+        error.type == DioExceptionType.receiveTimeout) {
+      return TimeoutFailure(message, cause: error, stackTrace: stackTrace);
+    }
+    if (error.type == DioExceptionType.cancel) {
+      return CancelledFailure(message, cause: error, stackTrace: stackTrace);
+    }
+    if (response == null) {
+      return NetworkFailure(message, cause: error, stackTrace: stackTrace);
+    }
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      return AuthorizationFailure(
+        message,
+        cause: error,
+        stackTrace: stackTrace,
+      );
+    }
+    if (response.statusCode == 404) {
+      return NotFoundFailure(message, cause: error, stackTrace: stackTrace);
+    }
+    if (response.statusCode != null &&
+        response.statusCode! >= 400 &&
+        response.statusCode! < 500) {
+      return ValidationFailure(message, cause: error, stackTrace: stackTrace);
+    }
+    return ServerFailure(
+      message,
+      statusCode: response.statusCode,
+      cause: error,
+      stackTrace: stackTrace,
+    );
+  }
 }

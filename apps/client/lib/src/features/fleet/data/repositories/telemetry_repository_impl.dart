@@ -1,3 +1,4 @@
+import '../../../../core/errors/failure.dart';
 import '../../domain/entities/telemetry_update.dart';
 import '../../domain/entities/tracker_connection_status.dart';
 import '../../domain/entities/geofence_event.dart';
@@ -10,19 +11,18 @@ class TelemetryRepositoryImpl implements TelemetryRepository {
   final TrackerSocketDataSource _socketDataSource;
 
   @override
-  Stream<TelemetryUpdate> get telemetryUpdates =>
-      _socketDataSource.telemetryUpdates.map((model) => model.toEntity());
-
   @override
-  Stream<GeofenceEvent> get geofenceAlerts =>
-      _socketDataSource.geofenceAlerts.map((model) => model.event);
-
-  @override
-  Stream<TrackerConnectionStatus> get connectionStatuses =>
-      _socketDataSource.connectionStatuses;
-
-  @override
-  void connect() => _socketDataSource.connect();
+  void connect({
+    required void Function(TelemetryUpdate update) onTelemetry,
+    required void Function(GeofenceEvent event) onGeofenceAlert,
+    required void Function(TrackerConnectionStatus status) onConnectionStatus,
+    required void Function(Failure failure) onFailure,
+  }) => _socketDataSource.connect(
+    onTelemetry: (model) => onTelemetry(model.toEntity()),
+    onGeofenceAlert: (model) => onGeofenceAlert(model.event),
+    onConnectionStatus: onConnectionStatus,
+    onFailure: onFailure,
+  );
 
   @override
   Future<void> dispose() => _socketDataSource.dispose();

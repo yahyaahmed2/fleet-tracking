@@ -6,6 +6,7 @@ class HistoryDayLauncher extends StatelessWidget {
     required this.days,
     required this.selectedDay,
     required this.isLoadingDays,
+    required this.error,
     required this.isLoadingPlayback,
     required this.onDaySelected,
     required this.onPlay,
@@ -14,6 +15,7 @@ class HistoryDayLauncher extends StatelessWidget {
   final List<DateTime> days;
   final DateTime? selectedDay;
   final bool isLoadingDays;
+  final String? error;
   final bool isLoadingPlayback;
   final ValueChanged<DateTime> onDaySelected;
   final VoidCallback onPlay;
@@ -37,7 +39,11 @@ class HistoryDayLauncher extends StatelessWidget {
                 value: selectedDay,
                 isExpanded: true,
                 hint: Text(
-                  isLoadingDays ? 'Loading days...' : 'No history days',
+                  isLoadingDays
+                      ? 'Loading days...'
+                      : error == null
+                      ? 'No history days'
+                      : 'Unable to load days',
                 ),
                 items: days
                     .map(
@@ -55,6 +61,11 @@ class HistoryDayLauncher extends StatelessWidget {
               ),
             ),
           ),
+          if (error != null)
+            Tooltip(
+              message: error!,
+              child: const Icon(Icons.error_outline, color: Color(0xFF9B3027)),
+            ),
           IconButton(
             tooltip: 'Play selected day',
             onPressed: selectedDay == null || isLoadingPlayback || isLoadingDays

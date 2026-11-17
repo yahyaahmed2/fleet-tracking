@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:either_dart/either.dart';
 import 'package:client/main.dart';
+import 'package:client/src/core/errors/failure.dart';
 import 'package:client/src/features/fleet/domain/entities/fleet_device.dart';
 import 'package:client/src/features/fleet/domain/entities/fleet_geofence.dart';
 import 'package:client/src/features/fleet/domain/entities/fleet_history_point.dart';
@@ -33,7 +35,7 @@ class _FakeFleetRepository implements FleetRepository, TrackerRepository {
     this.geofenceEvents = const [],
   });
 
-  final Future<List<FleetDevice>> Function() fetch;
+  final Future<Either<Failure, List<FleetDevice>>> Function() fetch;
   final List<FleetHistoryPoint> history;
   final List<DateTime> historyDays;
   final List<FleetGeofence> geofences;
@@ -43,7 +45,7 @@ class _FakeFleetRepository implements FleetRepository, TrackerRepository {
   DateTime? requestedHistoryTo;
 
   @override
-  Future<void> addSimulatedDevice({
+  Future<Either<Failure, void>> addSimulatedDevice({
     required String deviceId,
     required String name,
     required String imei,
@@ -51,16 +53,18 @@ class _FakeFleetRepository implements FleetRepository, TrackerRepository {
     required double startLng,
     required double endLat,
     required double endLng,
-  }) async {}
+  }) async => const Right(null);
 
   @override
-  Future<List<FleetDevice>> fetchDevices() => fetch();
+  Future<Either<Failure, List<FleetDevice>>> fetchDevices() => fetch();
 
   @override
-  Future<List<DateTime>> fetchHistoryDays(String deviceId) async => historyDays;
+  Future<Either<Failure, List<DateTime>>> fetchHistoryDays(
+    String deviceId,
+  ) async => Right(historyDays);
 
   @override
-  Future<List<FleetHistoryPoint>> fetchHistory(
+  Future<Either<Failure, List<FleetHistoryPoint>>> fetchHistory(
     String deviceId, {
     required DateTime from,
     required DateTime to,
@@ -69,76 +73,80 @@ class _FakeFleetRepository implements FleetRepository, TrackerRepository {
     historyRequests++;
     requestedHistoryFrom = from;
     requestedHistoryTo = to;
-    return history;
+    return Right(history);
   }
 
   @override
-  Future<List<FleetGeofence>> fetchGeofences() async => geofences;
+  Future<Either<Failure, List<FleetGeofence>>> fetchGeofences() async =>
+      Right(geofences);
 
   @override
-  Future<FleetGeofence> createGeofence(FleetGeofence geofence) async =>
-      FleetGeofence(
-        id: 'created-zone',
-        name: geofence.name,
-        shape: geofence.shape,
-        center: geofence.center,
-        radiusMeters: geofence.radiusMeters,
-        vertices: geofence.vertices,
-        deviceIds: geofence.deviceIds,
-        active: geofence.active,
-      );
+  Future<Either<Failure, FleetGeofence>> createGeofence(
+    FleetGeofence geofence,
+  ) async => Right(
+    FleetGeofence(
+      id: 'created-zone',
+      name: geofence.name,
+      shape: geofence.shape,
+      center: geofence.center,
+      radiusMeters: geofence.radiusMeters,
+      vertices: geofence.vertices,
+      deviceIds: geofence.deviceIds,
+      active: geofence.active,
+    ),
+  );
 
   @override
-  Future<FleetGeofence> updateGeofence(
+  Future<Either<Failure, FleetGeofence>> updateGeofence(
     String geofenceId, {
     String? name,
     bool? active,
-  }) async => FleetGeofence(
-    id: geofenceId,
-    name: name ?? 'Zone',
-    shape: GeofenceShape.circle,
-    center: const GeoPoint(latitude: 30, longitude: 31),
-    radiusMeters: 100,
-    active: active ?? true,
+  }) async => Right(
+    FleetGeofence(
+      id: geofenceId,
+      name: name ?? 'Zone',
+      shape: GeofenceShape.circle,
+      center: const GeoPoint(latitude: 30, longitude: 31),
+      radiusMeters: 100,
+      active: active ?? true,
+    ),
   );
 
   @override
-  Future<FleetGeofence> assignGeofenceDevices(
+  Future<Either<Failure, FleetGeofence>> assignGeofenceDevices(
     String geofenceId,
     List<String> deviceIds,
-  ) async => FleetGeofence(
-    id: geofenceId,
-    name: 'Zone',
-    shape: GeofenceShape.circle,
-    center: const GeoPoint(latitude: 30, longitude: 31),
-    radiusMeters: 100,
-    deviceIds: deviceIds,
+  ) async => Right(
+    FleetGeofence(
+      id: geofenceId,
+      name: 'Zone',
+      shape: GeofenceShape.circle,
+      center: const GeoPoint(latitude: 30, longitude: 31),
+      radiusMeters: 100,
+      deviceIds: deviceIds,
+    ),
   );
 
   @override
-  Future<void> deleteGeofence(String geofenceId) async {}
+  Future<Either<Failure, void>> deleteGeofence(String geofenceId) async =>
+      const Right(null);
 
   @override
-  Future<List<GeofenceEvent>> fetchGeofenceEvents({
+  Future<Either<Failure, List<GeofenceEvent>>> fetchGeofenceEvents({
     required String deviceId,
     required DateTime from,
     required DateTime to,
-  }) async => geofenceEvents;
+  }) async => Right(geofenceEvents);
 }
 
 class _FakeTelemetryRepository implements TelemetryRepository {
   @override
-  Stream<TelemetryUpdate> get telemetryUpdates => const Stream.empty();
-
-  @override
-  Stream<GeofenceEvent> get geofenceAlerts => const Stream.empty();
-
-  @override
-  Stream<TrackerConnectionStatus> get connectionStatuses =>
-      const Stream.empty();
-
-  @override
-  void connect() {}
+  void connect({
+    required void Function(TelemetryUpdate update) onTelemetry,
+    required void Function(GeofenceEvent event) onGeofenceAlert,
+    required void Function(TrackerConnectionStatus status) onConnectionStatus,
+    required void Function(Failure failure) onFailure,
+  }) {}
 
   @override
   Future<void> dispose() async {}
@@ -176,7 +184,7 @@ void main() {
   testWidgets('shows loading state and then devices from the API', (
     tester,
   ) async {
-    final response = Completer<List<FleetDevice>>();
+    final response = Completer<Either<Failure, List<FleetDevice>>>();
     await tester.pumpWidget(
       MaterialApp(home: _fleetMap(_FakeFleetRepository(() => response.future))),
     );
@@ -185,7 +193,7 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.text('Loading devices...'), findsWidgets);
 
-    response.complete([_device()]);
+    response.complete(Right([_device()]));
     await tester.pumpAndSettle();
 
     expect(find.text('Truck 01'), findsOneWidget);
@@ -200,15 +208,17 @@ void main() {
         home: _fleetMap(
           _FakeFleetRepository(() async {
             attempts++;
-            if (attempts == 1) throw Exception('service unavailable');
-            return [_device()];
+            if (attempts == 1) {
+              return const Left(UnknownFailure('service unavailable'));
+            }
+            return Right([_device()]);
           }),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Unable to load devices'), findsOneWidget);
+    expect(find.textContaining('service unavailable'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
 
     await tester.tap(find.text('Retry'));
@@ -216,7 +226,7 @@ void main() {
 
     expect(attempts, 2);
     expect(find.text('Truck 01'), findsOneWidget);
-    expect(find.textContaining('Unable to load devices'), findsNothing);
+    expect(find.textContaining('service unavailable'), findsNothing);
   });
 
   testWidgets('search filters vehicles and map markers by name or ID', (
@@ -225,7 +235,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: _fleetMap(
-          _FakeFleetRepository(() async => [_device(), _secondDevice()]),
+          _FakeFleetRepository(() async => Right([_device(), _secondDevice()])),
         ),
       ),
     );
@@ -257,7 +267,7 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: _fleetMap(_FakeFleetRepository(() async => [_device()])),
+        home: _fleetMap(_FakeFleetRepository(() async => Right([_device()]))),
       ),
     );
     await tester.pumpAndSettle();
@@ -275,7 +285,7 @@ void main() {
     tester,
   ) async {
     final repository = _FakeFleetRepository(
-      () async => [_device()],
+      () async => Right([_device()]),
       historyDays: [DateTime.utc(2026, 11, 11), DateTime.utc(2026, 11, 10)],
       history: [
         FleetHistoryPoint(
@@ -357,7 +367,7 @@ void main() {
 
   testWidgets('playback speed changes timeline advancement', (tester) async {
     final repository = _FakeFleetRepository(
-      () async => [_device()],
+      () async => Right([_device()]),
       historyDays: [DateTime.utc(2026, 11, 10)],
       history: const [
         FleetHistoryPoint(latitude: 30.04, longitude: 31.23),
@@ -406,7 +416,7 @@ void main() {
     tester,
   ) async {
     final repository = _FakeFleetRepository(
-      () async => [_device()],
+      () async => Right([_device()]),
       historyDays: [DateTime.utc(2026, 11, 10)],
       history: const [
         FleetHistoryPoint(latitude: 30.04, longitude: 31.23),
@@ -459,7 +469,7 @@ void main() {
       MaterialApp(
         home: _fleetMap(
           _FakeFleetRepository(
-            () async => [_device()],
+            () async => Right([_device()]),
             geofences: [circle, polygon],
           ),
         ),
@@ -485,7 +495,7 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: _fleetMap(_FakeFleetRepository(() async => [_device()])),
+        home: _fleetMap(_FakeFleetRepository(() async => Right([_device()]))),
       ),
     );
     await tester.pumpAndSettle();
@@ -527,7 +537,7 @@ void main() {
       MaterialApp(
         home: _fleetMap(
           _FakeFleetRepository(
-            () async => [_device()],
+            () async => Right([_device()]),
             historyDays: [DateTime.utc(2026, 11, 10)],
             history: [
               FleetHistoryPoint(

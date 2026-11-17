@@ -7,6 +7,7 @@ class HistoryPlaybackControl extends StatelessWidget {
     required this.playbackDay,
     required this.progress,
     required this.isLoading,
+    required this.error,
     required this.isPlaying,
     required this.playbackSpeed,
     required this.hasPoints,
@@ -25,6 +26,7 @@ class HistoryPlaybackControl extends StatelessWidget {
   final DateTime? playbackDay;
   final double progress;
   final bool isLoading;
+  final String? error;
   final bool isPlaying;
   final double playbackSpeed;
   final bool hasPoints;
@@ -87,6 +89,14 @@ class HistoryPlaybackControl extends StatelessWidget {
             ),
             if (isLoading)
               const LinearProgressIndicator(minHeight: 2)
+            else if (error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              )
             else if (!hasPoints)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),

@@ -1,7 +1,6 @@
-import 'dart:async';
-
 import 'package:socket_io_client/socket_io_client.dart' as socket_io;
 
+import '../../../../core/errors/failure.dart';
 import '../../domain/entities/tracker_connection_status.dart';
 import '../models/geofence_event_model.dart';
 import '../models/telemetry_update_model.dart';
@@ -10,22 +9,14 @@ class TrackerSocketDataSource {
   TrackerSocketDataSource({required this._socketUrl});
 
   final String _socketUrl;
-  final _telemetryController =
-      StreamController<TelemetryUpdateModel>.broadcast();
-  final _geofenceAlertController =
-      StreamController<GeofenceEventModel>.broadcast();
-  final _statusController =
-      StreamController<TrackerConnectionStatus>.broadcast();
   socket_io.Socket? _socket;
 
-  Stream<TelemetryUpdateModel> get telemetryUpdates =>
-      _telemetryController.stream;
-  Stream<GeofenceEventModel> get geofenceAlerts =>
-      _geofenceAlertController.stream;
-  Stream<TrackerConnectionStatus> get connectionStatuses =>
-      _statusController.stream;
-
-  void connect() {
+  void connect({
+    required void Function(TelemetryUpdateModel update) onTelemetry,
+    required void Function(GeofenceEventModel event) onGeofenceAlert,
+    required void Function(TrackerConnectionStatus status) onConnectionStatus,
+    required void Function(Failure failure) onFailure,
+  }) {
     if (_socket != null) return;
     final socket = socket_io.io(_socketUrl, <String, dynamic>{
       'transports': ['websocket'],
@@ -34,30 +25,54 @@ class TrackerSocketDataSource {
     });
     _socket = socket;
     socket.onConnect(
-      (_) => _statusController.add(TrackerConnectionStatus.connected),
+      (_) => onConnectionStatus(TrackerConnectionStatus.connected),
     );
     socket.onConnectError(
-      (_) => _statusController.add(TrackerConnectionStatus.connectionError),
+      (_) => onConnectionStatus(TrackerConnectionStatus.connectionError),
     );
     socket.onDisconnect(
-      (_) => _statusController.add(TrackerConnectionStatus.reconnecting),
+      (_) => onConnectionStatus(TrackerConnectionStatus.reconnecting),
     );
-    socket.on('telemetry:update', _onTelemetry);
-    socket.on('geofence:alert', _onGeofenceAlert);
+    socket.on(
+      'telemetry:update',
+      (payload) => _parseAndReport<TelemetryUpdateModel>(
+        () {
+          final update = TelemetryUpdateModel.fromSocketPayload(payload);
+          if (update == null) {
+            throw const FormatException(
+              'Telemetry update has an invalid format.',
+            );
+          }
+          return update;
+        },
+        onTelemetry,
+        onFailure,
+      ),
+    );
+    socket.on(
+      'geofence:alert',
+      (payload) => _parseAndReport<GeofenceEventModel>(
+        () => GeofenceEventModel.fromJson(payload),
+        onGeofenceAlert,
+        onFailure,
+      ),
+    );
     socket.connect();
   }
 
-  void _onTelemetry(dynamic payload) {
-    final update = TelemetryUpdateModel.fromSocketPayload(payload);
-    if (update != null) _telemetryController.add(update);
-  }
-
-  void _onGeofenceAlert(dynamic payload) {
+  void _parseAndReport<T>(
+    T Function() parse,
+    void Function(T value) onData,
+    void Function(Failure failure) onFailure,
+  ) {
+    late final T value;
     try {
-      _geofenceAlertController.add(GeofenceEventModel.fromJson(payload));
-    } on FormatException {
+      value = parse();
+    } catch (error, stackTrace) {
+      onFailure(Failure.fromException(error, stackTrace));
       return;
     }
+    onData(value);
   }
 
   void disconnect() {
@@ -65,10 +80,5 @@ class TrackerSocketDataSource {
     _socket = null;
   }
 
-  Future<void> dispose() async {
-    disconnect();
-    await _telemetryController.close();
-    await _geofenceAlertController.close();
-    await _statusController.close();
-  }
+  Future<void> dispose() async => disconnect();
 }

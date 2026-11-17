@@ -21,6 +21,7 @@ class PlaybackOverlay extends StatelessWidget {
       playbackDay: state.selectedHistoryDay,
       progress: state.historyPlaybackProgress,
       isLoading: state.isLoadingHistory,
+      error: state.historyError,
       isPlaying: state.isHistoryPlaying,
       playbackSpeed: state.historyPlaybackSpeed,
       hasPoints: state.historyPoints.isNotEmpty,

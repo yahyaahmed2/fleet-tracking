@@ -1,3 +1,5 @@
+import '../../../../core/errors/either.dart';
+import '../../../../core/errors/failure.dart';
 import '../repositories/tracker_repository.dart';
 
 class AddSimulatedDevice {
@@ -5,7 +7,7 @@ class AddSimulatedDevice {
 
   final TrackerRepository _repository;
 
-  Future<void> call({
+  Future<Either<Failure, void>> call({
     required String deviceId,
     required String name,
     required String imei,

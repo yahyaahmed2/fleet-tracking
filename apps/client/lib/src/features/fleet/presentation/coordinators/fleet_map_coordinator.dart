@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../../../../core/errors/either.dart';
+import '../../../../core/errors/failure.dart';
 import '../../domain/entities/fleet_device.dart';
 import '../../domain/entities/fleet_geofence.dart';
 import '../../domain/entities/geo_point.dart';
@@ -41,15 +43,12 @@ class FleetMapCoordinator {
   final ManageFleetGeofences _manageGeofences;
   final AddSimulatedDevice _addSimulatedDevice;
 
-  StreamSubscription<TelemetryUpdate>? _telemetrySubscription;
-  StreamSubscription<GeofenceEvent>? _geofenceAlertSubscription;
-  StreamSubscription<TrackerConnectionStatus>? _statusSubscription;
   Timer? _playbackTimer;
   int _historyRequestId = 0;
   int _historyDaysRequestId = 0;
   bool _initialized = false;
 
-  Future<void> addSimulatedDevice({
+  Future<Either<Failure, void>> addSimulatedDevice({
     required String deviceId,
     required String name,
     required String imei,
@@ -70,18 +69,12 @@ class FleetMapCoordinator {
   void initialize() {
     if (_initialized || _isClosed()) return;
     _initialized = true;
-    _statusSubscription = _observeTracker.connectionStatuses.listen((status) {
-      if (!_isClosed()) {
-        _emitState(_readState().copyWith(connectionStatus: status));
-      }
-    });
-    _telemetrySubscription = _observeTracker.telemetryUpdates.listen(
-      _onTelemetry,
+    _observeTracker(
+      onTelemetry: _onTelemetry,
+      onGeofenceAlert: _onGeofenceAlert,
+      onConnectionStatus: _onConnectionStatus,
+      onFailure: _onSocketFailure,
     );
-    _geofenceAlertSubscription = _observeTracker.geofenceAlerts.listen(
-      _onGeofenceAlert,
-    );
-    _observeTracker.connect();
     unawaited(loadDevices(initial: true));
     unawaited(loadGeofences());
   }
@@ -96,30 +89,31 @@ class FleetMapCoordinator {
         ),
       );
     }
-    try {
-      final devices = await _fetchDevices();
-      if (_isClosed()) return;
-      final vehicles = Map<String, VehicleTelemetry>.of(_readState().vehicles);
-      for (final device in devices) {
-        vehicles.putIfAbsent(device.id, () => _fromDevice(device));
-      }
-      _emitState(
-        _readState().copyWith(
-          vehicles: vehicles,
-          isLoadingDevices: false,
-          clearDeviceLoadError: true,
-        ),
-      );
-    } catch (_) {
-      if (_isClosed()) return;
-      _emitState(
+    final result = await _fetchDevices();
+    if (_isClosed()) return;
+    result.fold(
+      (failure) => _emitState(
         _readState().copyWith(
           isLoadingDevices: false,
-          deviceLoadError:
-              'Unable to load devices. Check the tracker service and retry.',
+          deviceLoadError: failure.message,
         ),
-      );
-    }
+      ),
+      (devices) {
+        final vehicles = Map<String, VehicleTelemetry>.of(
+          _readState().vehicles,
+        );
+        for (final device in devices) {
+          vehicles.putIfAbsent(device.id, () => _fromDevice(device));
+        }
+        _emitState(
+          _readState().copyWith(
+            vehicles: vehicles,
+            isLoadingDevices: false,
+            clearDeviceLoadError: true,
+          ),
+        );
+      },
+    );
   }
 
   void setSearchQuery(String query) {
@@ -132,26 +126,23 @@ class FleetMapCoordinator {
     _emitState(
       _readState().copyWith(isLoadingGeofences: true, clearGeofenceError: true),
     );
-    try {
-      final geofences = await _manageGeofences.fetch();
-      if (_isClosed()) return;
-      _emitState(
+    final result = await _manageGeofences.fetch();
+    if (_isClosed()) return;
+    result.fold(
+      (failure) => _emitState(
+        _readState().copyWith(
+          isLoadingGeofences: false,
+          geofenceError: failure.message,
+        ),
+      ),
+      (geofences) => _emitState(
         _readState().copyWith(
           geofences: geofences,
           isLoadingGeofences: false,
           clearGeofenceError: true,
         ),
-      );
-    } catch (_) {
-      if (_isClosed()) return;
-      _emitState(
-        _readState().copyWith(
-          isLoadingGeofences: false,
-          geofenceError:
-              'Unable to load geofences. Check the tracker service and retry.',
-        ),
-      );
-    }
+      ),
+    );
   }
 
   Future<bool> createCircleGeofence({
@@ -174,14 +165,17 @@ class FleetMapCoordinator {
     FleetGeofence(name: name, shape: GeofenceShape.polygon, vertices: vertices),
   );
 
-  Future<bool> createGeofence(FleetGeofence geofence) => _runGeofenceMutation(
-    () async {
-      final created = await _manageGeofences.create(geofence);
-      _emitState(
-        _readState().copyWith(geofences: [created, ..._readState().geofences]),
-      );
-    },
-  );
+  Future<bool> createGeofence(FleetGeofence geofence) =>
+      _runGeofenceMutation(() async {
+        final result = await _manageGeofences.create(geofence);
+        return result.map(
+          (created) => _emitState(
+            _readState().copyWith(
+              geofences: [created, ..._readState().geofences],
+            ),
+          ),
+        );
+      });
 
   Future<bool> updateGeofence(
     FleetGeofence geofence, {
@@ -189,13 +183,19 @@ class FleetMapCoordinator {
     bool? active,
   }) => _runGeofenceMutation(() async {
     final id = geofence.id;
-    if (id == null) throw StateError('Cannot update an unsaved geofence.');
-    final updated = await _manageGeofences.update(
+    if (id == null) {
+      return Left(ValidationFailure('Cannot update an unsaved geofence.'));
+    }
+    final result = await _manageGeofences.update(
       id,
       name: name,
       active: active,
     );
-    _emitState(_readState().copyWith(geofences: _replaceGeofence(updated)));
+    return result.map(
+      (updated) => _emitState(
+        _readState().copyWith(geofences: _replaceGeofence(updated)),
+      ),
+    );
   });
 
   Future<bool> assignGeofenceDevices(
@@ -203,21 +203,31 @@ class FleetMapCoordinator {
     List<String> deviceIds,
   ) => _runGeofenceMutation(() async {
     final id = geofence.id;
-    if (id == null) throw StateError('Cannot assign an unsaved geofence.');
-    final updated = await _manageGeofences.assignDevices(id, deviceIds);
-    _emitState(_readState().copyWith(geofences: _replaceGeofence(updated)));
+    if (id == null) {
+      return Left(ValidationFailure('Cannot assign an unsaved geofence.'));
+    }
+    final result = await _manageGeofences.assignDevices(id, deviceIds);
+    return result.map(
+      (updated) => _emitState(
+        _readState().copyWith(geofences: _replaceGeofence(updated)),
+      ),
+    );
   });
 
   Future<bool> deleteGeofence(FleetGeofence geofence) =>
       _runGeofenceMutation(() async {
         final id = geofence.id;
-        if (id == null) throw StateError('Cannot delete an unsaved geofence.');
-        await _manageGeofences.delete(id);
-        _emitState(
-          _readState().copyWith(
-            geofences: _readState().geofences
-                .where((item) => item.id != id)
-                .toList(),
+        if (id == null) {
+          return Left(ValidationFailure('Cannot delete an unsaved geofence.'));
+        }
+        final result = await _manageGeofences.delete(id);
+        return result.map(
+          (_) => _emitState(
+            _readState().copyWith(
+              geofences: _readState().geofences
+                  .where((item) => item.id != id)
+                  .toList(),
+            ),
           ),
         );
       });
@@ -227,31 +237,35 @@ class FleetMapCoordinator {
       if (geofence.id == replacement.id) replacement else geofence,
   ];
 
-  Future<bool> _runGeofenceMutation(Future<void> Function() action) async {
+  Future<bool> _runGeofenceMutation(
+    Future<Either<Failure, void>> Function() action,
+  ) async {
     if (_isClosed()) return false;
     _emitState(
       _readState().copyWith(isSavingGeofence: true, clearGeofenceError: true),
     );
-    try {
-      await action();
-      if (_isClosed()) return false;
-      _emitState(
-        _readState().copyWith(
-          isSavingGeofence: false,
-          clearGeofenceError: true,
-        ),
-      );
-      return true;
-    } catch (_) {
-      if (_isClosed()) return false;
-      _emitState(
-        _readState().copyWith(
-          isSavingGeofence: false,
-          geofenceError: 'Unable to save geofence changes. Please retry.',
-        ),
-      );
-      return false;
-    }
+    final result = await action();
+    if (_isClosed()) return false;
+    return result.fold(
+      (failure) {
+        _emitState(
+          _readState().copyWith(
+            isSavingGeofence: false,
+            geofenceError: failure.message,
+          ),
+        );
+        return false;
+      },
+      (_) {
+        _emitState(
+          _readState().copyWith(
+            isSavingGeofence: false,
+            clearGeofenceError: true,
+          ),
+        );
+        return true;
+      },
+    );
   }
 
   Future<void> focusVehicle(VehicleTelemetry vehicle) async {
@@ -266,6 +280,8 @@ class FleetMapCoordinator {
         historyPoints: const [],
         geofenceEvents: const [],
         historyDays: const [],
+        clearHistoryDaysError: true,
+        clearHistoryError: true,
         clearHistoryPlayback: true,
         isLoadingHistory: false,
         isLoadingHistoryDays: true,
@@ -280,35 +296,31 @@ class FleetMapCoordinator {
   Future<void> loadHistoryDays(String deviceId) async {
     if (_isClosed()) return;
     final requestId = ++_historyDaysRequestId;
-    try {
-      final days = await _fetchHistoryDays(deviceId);
-      if (_isClosed() ||
-          requestId != _historyDaysRequestId ||
-          _readState().selectedDeviceId != deviceId) {
-        return;
-      }
-      _emitState(
+    final result = await _fetchHistoryDays(deviceId);
+    if (_isClosed() ||
+        requestId != _historyDaysRequestId ||
+        _readState().selectedDeviceId != deviceId) {
+      return;
+    }
+    result.fold(
+      (failure) => _emitState(
+        _readState().copyWith(
+          historyDays: const [],
+          clearSelectedHistoryDay: true,
+          isLoadingHistoryDays: false,
+          historyDaysError: failure.message,
+        ),
+      ),
+      (days) => _emitState(
         _readState().copyWith(
           historyDays: days,
           selectedHistoryDay: days.isNotEmpty ? days.first : null,
           clearSelectedHistoryDay: days.isEmpty,
           isLoadingHistoryDays: false,
+          clearHistoryDaysError: true,
         ),
-      );
-    } catch (_) {
-      if (_isClosed() ||
-          requestId != _historyDaysRequestId ||
-          _readState().selectedDeviceId != deviceId) {
-        return;
-      }
-      _emitState(
-        _readState().copyWith(
-          historyDays: const [],
-          clearSelectedHistoryDay: true,
-          isLoadingHistoryDays: false,
-        ),
-      );
-    }
+      ),
+    );
   }
 
   void selectHistoryDay(DateTime day) {
@@ -343,57 +355,54 @@ class FleetMapCoordinator {
         isLoadingHistory: true,
         isHistoryPlaying: false,
         historyPlaybackProgress: 0,
+        clearHistoryError: true,
       ),
     );
-    try {
-      final points = await _fetchHistory(deviceId, from: from, to: to);
-      if (_isClosed() ||
-          requestId != _historyRequestId ||
-          _readState().historyPlaybackDeviceId != deviceId) {
-        return;
-      }
-      List<GeofenceEvent> geofenceEvents = [];
-      String? eventLoadError;
-      try {
-        geofenceEvents = await _manageGeofences.fetchEvents(
-          deviceId: deviceId,
-          from: from,
-          to: to,
-        );
-      } catch (_) {
-        eventLoadError = 'Unable to load geofence events for this playback.';
-      }
-      if (_isClosed() ||
-          requestId != _historyRequestId ||
-          _readState().historyPlaybackDeviceId != deviceId) {
-        return;
-      }
-      _emitState(
-        _readState().copyWith(
-          historyPoints: points,
-          geofenceEvents: geofenceEvents,
-          isLoadingHistory: false,
-          isHistoryPlaying: points.isNotEmpty,
-          geofenceError: eventLoadError,
-          clearGeofenceError: eventLoadError == null,
-        ),
-      );
-      if (points.isNotEmpty) _startHistoryPlayback();
-    } catch (_) {
-      if (_isClosed() ||
-          requestId != _historyRequestId ||
-          _readState().historyPlaybackDeviceId != deviceId) {
-        return;
-      }
+    final result = await _fetchHistory(deviceId, from: from, to: to);
+    if (_isClosed() ||
+        requestId != _historyRequestId ||
+        _readState().historyPlaybackDeviceId != deviceId) {
+      return;
+    }
+    if (result.isLeft) {
       _emitState(
         _readState().copyWith(
           historyPoints: const [],
           geofenceEvents: const [],
           isLoadingHistory: false,
           isHistoryPlaying: false,
+          historyError: result.left.message,
         ),
       );
+      return;
     }
+    final points = result.right;
+    final eventsResult = await _manageGeofences.fetchEvents(
+      deviceId: deviceId,
+      from: from,
+      to: to,
+    );
+    if (_isClosed() ||
+        requestId != _historyRequestId ||
+        _readState().historyPlaybackDeviceId != deviceId) {
+      return;
+    }
+    final (geofenceEvents, eventLoadError) = switch (eventsResult) {
+      Left(value: final failure) => (<GeofenceEvent>[], failure.message),
+      Right(value: final events) => (events, null),
+    };
+    _emitState(
+      _readState().copyWith(
+        historyPoints: points,
+        geofenceEvents: geofenceEvents,
+        isLoadingHistory: false,
+        isHistoryPlaying: points.isNotEmpty,
+        clearHistoryError: true,
+        geofenceError: eventLoadError,
+        clearGeofenceError: eventLoadError == null,
+      ),
+    );
+    if (points.isNotEmpty) _startHistoryPlayback();
   }
 
   void pauseHistoryPlayback() {
@@ -473,8 +482,22 @@ class FleetMapCoordinator {
     });
   }
 
+  void _onSocketFailure(Failure failure) {
+    if (_isClosed()) return;
+    _emitState(_readState().copyWith(socketError: failure.message));
+  }
+
+  void _onConnectionStatus(TrackerConnectionStatus status) {
+    if (_isClosed()) return;
+    _emitState(_readState().copyWith(connectionStatus: status));
+  }
+
   void _onTelemetry(TelemetryUpdate update) {
     if (_isClosed()) return;
+    _applyTelemetry(update);
+  }
+
+  void _applyTelemetry(TelemetryUpdate update) {
     final currentState = _readState();
     final vehicles = Map<String, VehicleTelemetry>.of(currentState.vehicles);
     vehicles[update.deviceId] = VehicleTelemetry(
@@ -492,6 +515,7 @@ class FleetMapCoordinator {
         vehicles: vehicles,
         lastUpdate: DateTime.now(),
         lastTelemetryDeviceId: update.deviceId,
+        clearSocketError: true,
       ),
     );
   }
@@ -506,6 +530,7 @@ class FleetMapCoordinator {
       _readState().copyWith(
         recentGeofenceAlerts: recentAlerts,
         lastGeofenceAlert: event,
+        clearSocketError: true,
       ),
     );
   }
@@ -519,9 +544,6 @@ class FleetMapCoordinator {
 
   Future<void> dispose() async {
     _playbackTimer?.cancel();
-    await _telemetrySubscription?.cancel();
-    await _geofenceAlertSubscription?.cancel();
-    await _statusSubscription?.cancel();
     await _observeTracker.dispose();
   }
 }

@@ -1,3 +1,5 @@
+import '../../../../core/errors/either.dart';
+import '../../../../core/errors/failure.dart';
 import '../entities/fleet_device.dart';
 import '../repositories/fleet_repository.dart';
 
@@ -6,5 +8,6 @@ class FetchFleetDevices {
 
   final FleetRepository _repository;
 
-  Future<List<FleetDevice>> call() => _repository.fetchDevices();
+  Future<Either<Failure, List<FleetDevice>>> call() =>
+      _repository.fetchDevices();
 }

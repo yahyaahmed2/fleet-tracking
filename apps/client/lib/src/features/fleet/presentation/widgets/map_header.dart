@@ -4,6 +4,7 @@ class MapHeader extends StatelessWidget {
   const MapHeader({
     super.key,
     required this.connectionStatus,
+    required this.socketError,
     required this.vehicleCount,
     required this.socketUrl,
     required this.isLoadingDevices,
@@ -11,6 +12,7 @@ class MapHeader extends StatelessWidget {
   });
 
   final String connectionStatus;
+  final String? socketError;
   final int vehicleCount;
   final String socketUrl;
   final bool isLoadingDevices;
@@ -62,10 +64,20 @@ class MapHeader extends StatelessWidget {
             ),
           ),
           Tooltip(
-            message: socketUrl,
+            message: socketError == null
+                ? socketUrl
+                : '$socketUrl\n$socketError',
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (socketError != null) ...[
+                  const Icon(
+                    Icons.error_outline,
+                    size: 14,
+                    color: Color(0xFF9B3027),
+                  ),
+                  const SizedBox(width: 4),
+                ],
                 Icon(
                   Icons.circle,
                   size: 9,

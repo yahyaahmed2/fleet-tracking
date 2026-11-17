@@ -76,6 +76,7 @@ class LiveOverlays extends StatelessWidget {
             alignment: Alignment.topCenter,
             child: MapHeader(
               connectionStatus: state.connectionStatusLabel,
+              socketError: state.socketError,
               vehicleCount: vehicles.length,
               socketUrl: socketUrl,
               isLoadingDevices: state.isLoadingDevices,
@@ -119,6 +120,7 @@ class LiveOverlays extends StatelessWidget {
                   days: state.historyDays,
                   selectedDay: state.selectedHistoryDay,
                   isLoadingDays: state.isLoadingHistoryDays,
+                  error: state.historyDaysError,
                   isLoadingPlayback: state.isLoadingHistory,
                   onDaySelected: onHistoryDaySelected,
                   onPlay: () {

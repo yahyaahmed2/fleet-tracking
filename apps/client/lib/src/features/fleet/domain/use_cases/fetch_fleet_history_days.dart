@@ -1,3 +1,5 @@
+import '../../../../core/errors/either.dart';
+import '../../../../core/errors/failure.dart';
 import '../repositories/fleet_repository.dart';
 
 class FetchFleetHistoryDays {
@@ -5,6 +7,6 @@ class FetchFleetHistoryDays {
 
   final FleetRepository _repository;
 
-  Future<List<DateTime>> call(String deviceId) =>
+  Future<Either<Failure, List<DateTime>>> call(String deviceId) =>
       _repository.fetchHistoryDays(deviceId);
 }

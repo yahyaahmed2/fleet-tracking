@@ -15,6 +15,7 @@ class FleetMapState extends Equatable {
     List<GeofenceEvent> recentGeofenceAlerts = const [],
     List<DateTime> historyDays = const [],
     this.connectionStatus = TrackerConnectionStatus.connecting,
+    this.socketError,
     this.lastUpdate,
     this.selectedDeviceId,
     this.followDeviceId,
@@ -25,6 +26,8 @@ class FleetMapState extends Equatable {
     this.historyPlaybackSpeed = 1,
     this.selectedHistoryDay,
     this.isLoadingHistoryDays = false,
+    this.historyDaysError,
+    this.historyError,
     this.searchQuery = '',
     this.isLoadingDevices = true,
     this.deviceLoadError,
@@ -47,6 +50,7 @@ class FleetMapState extends Equatable {
   final List<GeofenceEvent> recentGeofenceAlerts;
   final List<DateTime> historyDays;
   final TrackerConnectionStatus connectionStatus;
+  final String? socketError;
   final DateTime? lastUpdate;
   final String? selectedDeviceId;
   final String? followDeviceId;
@@ -57,6 +61,8 @@ class FleetMapState extends Equatable {
   final double historyPlaybackSpeed;
   final DateTime? selectedHistoryDay;
   final bool isLoadingHistoryDays;
+  final String? historyDaysError;
+  final String? historyError;
   final String searchQuery;
   final bool isLoadingDevices;
   final String? deviceLoadError;
@@ -96,6 +102,8 @@ class FleetMapState extends Equatable {
     List<GeofenceEvent>? recentGeofenceAlerts,
     List<DateTime>? historyDays,
     TrackerConnectionStatus? connectionStatus,
+    String? socketError,
+    bool clearSocketError = false,
     DateTime? lastUpdate,
     String? selectedDeviceId,
     String? followDeviceId,
@@ -109,6 +117,10 @@ class FleetMapState extends Equatable {
     DateTime? selectedHistoryDay,
     bool clearSelectedHistoryDay = false,
     bool? isLoadingHistoryDays,
+    String? historyDaysError,
+    bool clearHistoryDaysError = false,
+    String? historyError,
+    bool clearHistoryError = false,
     String? searchQuery,
     bool? isLoadingDevices,
     String? deviceLoadError,
@@ -128,6 +140,7 @@ class FleetMapState extends Equatable {
     recentGeofenceAlerts: recentGeofenceAlerts ?? this.recentGeofenceAlerts,
     historyDays: historyDays ?? this.historyDays,
     connectionStatus: connectionStatus ?? this.connectionStatus,
+    socketError: clearSocketError ? null : socketError ?? this.socketError,
     lastUpdate: lastUpdate ?? this.lastUpdate,
     selectedDeviceId: selectedDeviceId ?? this.selectedDeviceId,
     followDeviceId: clearFollowDeviceId
@@ -145,6 +158,10 @@ class FleetMapState extends Equatable {
         ? null
         : selectedHistoryDay ?? this.selectedHistoryDay,
     isLoadingHistoryDays: isLoadingHistoryDays ?? this.isLoadingHistoryDays,
+    historyDaysError: clearHistoryDaysError
+        ? null
+        : historyDaysError ?? this.historyDaysError,
+    historyError: clearHistoryError ? null : historyError ?? this.historyError,
     searchQuery: searchQuery ?? this.searchQuery,
     isLoadingDevices: isLoadingDevices ?? this.isLoadingDevices,
     deviceLoadError: clearDeviceLoadError
@@ -170,6 +187,7 @@ class FleetMapState extends Equatable {
     recentGeofenceAlerts,
     historyDays,
     connectionStatus,
+    socketError,
     lastUpdate,
     selectedDeviceId,
     followDeviceId,
@@ -180,6 +198,8 @@ class FleetMapState extends Equatable {
     historyPlaybackSpeed,
     selectedHistoryDay,
     isLoadingHistoryDays,
+    historyDaysError,
+    historyError,
     searchQuery,
     isLoadingDevices,
     deviceLoadError,

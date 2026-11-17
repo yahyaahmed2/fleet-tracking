@@ -1,5 +1,5 @@
-import 'dart:async';
-
+import 'package:either_dart/either.dart';
+import 'package:client/src/core/errors/failure.dart';
 import 'package:client/src/features/fleet/domain/entities/fleet_device.dart';
 import 'package:client/src/features/fleet/domain/entities/fleet_geofence.dart';
 import 'package:client/src/features/fleet/domain/entities/fleet_history_point.dart';
@@ -37,7 +37,7 @@ class _FleetRepository implements FleetRepository, TrackerRepository {
   Map<String, Object?>? simulatedDeviceArguments;
 
   @override
-  Future<void> addSimulatedDevice({
+  Future<Either<Failure, void>> addSimulatedDevice({
     required String deviceId,
     required String name,
     required String imei,
@@ -55,100 +55,116 @@ class _FleetRepository implements FleetRepository, TrackerRepository {
       'endLat': endLat,
       'endLng': endLng,
     };
+    return const Right(null);
   }
 
   @override
-  Future<List<FleetDevice>> fetchDevices() async => devices;
+  Future<Either<Failure, List<FleetDevice>>> fetchDevices() async =>
+      Right(devices);
 
   @override
-  Future<List<DateTime>> fetchHistoryDays(String deviceId) async => historyDays;
+  Future<Either<Failure, List<DateTime>>> fetchHistoryDays(
+    String deviceId,
+  ) async => Right(historyDays);
 
   @override
-  Future<List<FleetHistoryPoint>> fetchHistory(
+  Future<Either<Failure, List<FleetHistoryPoint>>> fetchHistory(
     String deviceId, {
     required DateTime from,
     required DateTime to,
     int limit = 1000,
-  }) async => historyPoints;
+  }) async => Right(historyPoints);
 
   @override
-  Future<List<FleetGeofence>> fetchGeofences() async => geofences;
+  Future<Either<Failure, List<FleetGeofence>>> fetchGeofences() async =>
+      Right(geofences);
 
   @override
-  Future<FleetGeofence> createGeofence(FleetGeofence geofence) async =>
-      FleetGeofence(
-        id: 'zone-1',
-        name: geofence.name,
-        shape: geofence.shape,
-        center: geofence.center,
-        radiusMeters: geofence.radiusMeters,
-        vertices: geofence.vertices,
-        deviceIds: geofence.deviceIds,
-        active: geofence.active,
-      );
+  Future<Either<Failure, FleetGeofence>> createGeofence(
+    FleetGeofence geofence,
+  ) async => Right(
+    FleetGeofence(
+      id: 'zone-1',
+      name: geofence.name,
+      shape: geofence.shape,
+      center: geofence.center,
+      radiusMeters: geofence.radiusMeters,
+      vertices: geofence.vertices,
+      deviceIds: geofence.deviceIds,
+      active: geofence.active,
+    ),
+  );
 
   @override
-  Future<FleetGeofence> updateGeofence(
+  Future<Either<Failure, FleetGeofence>> updateGeofence(
     String geofenceId, {
     String? name,
     bool? active,
-  }) async => FleetGeofence(
-    id: geofenceId,
-    name: name ?? 'Zone',
-    shape: GeofenceShape.circle,
-    center: const GeoPoint(latitude: 30, longitude: 31),
-    radiusMeters: 100,
-    active: active ?? true,
+  }) async => Right(
+    FleetGeofence(
+      id: geofenceId,
+      name: name ?? 'Zone',
+      shape: GeofenceShape.circle,
+      center: const GeoPoint(latitude: 30, longitude: 31),
+      radiusMeters: 100,
+      active: active ?? true,
+    ),
   );
 
   @override
-  Future<FleetGeofence> assignGeofenceDevices(
+  Future<Either<Failure, FleetGeofence>> assignGeofenceDevices(
     String geofenceId,
     List<String> deviceIds,
-  ) async => FleetGeofence(
-    id: geofenceId,
-    name: 'Zone',
-    shape: GeofenceShape.circle,
-    center: const GeoPoint(latitude: 30, longitude: 31),
-    radiusMeters: 100,
-    deviceIds: deviceIds,
+  ) async => Right(
+    FleetGeofence(
+      id: geofenceId,
+      name: 'Zone',
+      shape: GeofenceShape.circle,
+      center: const GeoPoint(latitude: 30, longitude: 31),
+      radiusMeters: 100,
+      deviceIds: deviceIds,
+    ),
   );
 
   @override
-  Future<void> deleteGeofence(String geofenceId) async {}
+  Future<Either<Failure, void>> deleteGeofence(String geofenceId) async =>
+      const Right(null);
 
   @override
-  Future<List<GeofenceEvent>> fetchGeofenceEvents({
+  Future<Either<Failure, List<GeofenceEvent>>> fetchGeofenceEvents({
     required String deviceId,
     required DateTime from,
     required DateTime to,
-  }) async => geofenceEvents;
+  }) async => Right(geofenceEvents);
 }
 
 class _TelemetryRepository implements TelemetryRepository {
-  final _telemetry = StreamController<TelemetryUpdate>.broadcast();
-  final _geofenceAlerts = StreamController<GeofenceEvent>.broadcast();
-  final _statuses = StreamController<TrackerConnectionStatus>.broadcast();
+  void Function(TelemetryUpdate update)? _onTelemetry;
+  void Function(GeofenceEvent event)? _onGeofenceAlert;
+  void Function(Failure failure)? _onFailure;
   bool disposed = false;
 
   @override
-  Stream<TelemetryUpdate> get telemetryUpdates => _telemetry.stream;
+  void connect({
+    required void Function(TelemetryUpdate update) onTelemetry,
+    required void Function(GeofenceEvent event) onGeofenceAlert,
+    required void Function(TrackerConnectionStatus status) onConnectionStatus,
+    required void Function(Failure failure) onFailure,
+  }) {
+    _onTelemetry = onTelemetry;
+    _onGeofenceAlert = onGeofenceAlert;
+    _onFailure = onFailure;
+  }
 
-  @override
-  Stream<GeofenceEvent> get geofenceAlerts => _geofenceAlerts.stream;
+  void emitTelemetry(TelemetryUpdate update) => _onTelemetry?.call(update);
 
-  @override
-  Stream<TrackerConnectionStatus> get connectionStatuses => _statuses.stream;
+  void emitGeofenceAlert(GeofenceEvent event) => _onGeofenceAlert?.call(event);
 
-  @override
-  void connect() {}
+  void emitFailure(Failure failure) => _onFailure?.call(failure);
 
   @override
   Future<void> dispose() async {
     disposed = true;
-    await _telemetry.close();
-    await _geofenceAlerts.close();
-    await _statuses.close();
   }
 }
 
@@ -250,14 +266,11 @@ void main() {
     },
   );
 
-  test('applies live telemetry and disposes its subscription', () async {
+  test('applies live telemetry and disposes its socket', () async {
     final telemetryRepository = _TelemetryRepository();
     final cubit = _createCubit(_FleetRepository(), telemetryRepository);
     cubit.initialize();
-    final updatedState = cubit.stream.firstWhere(
-      (state) => state.lastTelemetryDeviceId == 'TRK-2',
-    );
-    telemetryRepository._telemetry.add(
+    telemetryRepository.emitTelemetry(
       const TelemetryUpdate(
         deviceId: 'TRK-2',
         position: GeoPoint(latitude: 31, longitude: 32),
@@ -269,12 +282,22 @@ void main() {
       ),
     );
 
-    final state = await updatedState.timeout(const Duration(seconds: 1));
-
-    expect(state.vehicles['TRK-2']?.speed, 48);
-    expect(state.lastTelemetryDeviceId, 'TRK-2');
+    expect(cubit.state.vehicles['TRK-2']?.speed, 48);
+    expect(cubit.state.lastTelemetryDeviceId, 'TRK-2');
     await cubit.close();
     expect(telemetryRepository.disposed, isTrue);
+  });
+
+  test('surfaces typed failures from the socket callback', () async {
+    final telemetryRepository = _TelemetryRepository();
+    final cubit = _createCubit(_FleetRepository(), telemetryRepository);
+    cubit.initialize();
+    telemetryRepository.emitFailure(
+      const ParsingFailure('Telemetry update has an invalid format.'),
+    );
+
+    expect(cubit.state.socketError, 'Telemetry update has an invalid format.');
+    await cubit.close();
   });
 
   test(
@@ -300,12 +323,8 @@ void main() {
         telemetryRepository,
       );
       cubit.initialize();
-      final alertState = cubit.stream.firstWhere(
-        (state) => state.lastGeofenceAlert == event,
-      );
-      telemetryRepository._geofenceAlerts.add(event);
-      final liveState = await alertState.timeout(const Duration(seconds: 1));
-      expect(liveState.recentGeofenceAlerts, [event]);
+      telemetryRepository.emitGeofenceAlert(event);
+      expect(cubit.state.recentGeofenceAlerts, [event]);
 
       await cubit.loadDevices(initial: true);
       await cubit.loadHistory(

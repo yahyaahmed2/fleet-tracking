@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../domain/failures/tracker_request_failure.dart';
 import '../cubit/fleet_map_cubit.dart';
 
 class AddDeviceDialog extends StatefulWidget {
@@ -45,32 +44,23 @@ class _AddDeviceDialogState extends State<AddDeviceDialog> {
       _isSubmitting = true;
       _error = null;
     });
-    try {
-      await context.read<FleetMapCubit>().addSimulatedDevice(
-        deviceId: _idController.text.trim(),
-        name: _nameController.text.trim(),
-        imei: _imeiController.text.trim(),
-        startLat: double.parse(_startLatController.text),
-        startLng: double.parse(_startLngController.text),
-        endLat: double.parse(_endLatController.text),
-        endLng: double.parse(_endLngController.text),
-      );
-      if (mounted) Navigator.of(context).pop(true);
-    } on TrackerRequestFailure catch (error) {
-      if (mounted) {
-        setState(() {
-          _error = error.message;
-          _isSubmitting = false;
-        });
-      }
-    } catch (error) {
-      if (mounted) {
-        setState(() {
-          _error = 'Could not add the vehicle: $error';
-          _isSubmitting = false;
-        });
-      }
-    }
+    final result = await context.read<FleetMapCubit>().addSimulatedDevice(
+      deviceId: _idController.text.trim(),
+      name: _nameController.text.trim(),
+      imei: _imeiController.text.trim(),
+      startLat: double.parse(_startLatController.text),
+      startLng: double.parse(_startLngController.text),
+      endLat: double.parse(_endLatController.text),
+      endLng: double.parse(_endLngController.text),
+    );
+    if (!mounted) return;
+    result.fold(
+      (failure) => setState(() {
+        _error = failure.message;
+        _isSubmitting = false;
+      }),
+      (_) => Navigator.of(context).pop(true),
+    );
   }
 
   String? _required(String? value, String label) =>

@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
-
+import '../../../../core/errors/either.dart';
+import '../../../../core/errors/failure.dart';
 import '../../domain/entities/fleet_geofence.dart';
 import '../../domain/entities/geo_point.dart';
 import '../../domain/entities/vehicle_telemetry.dart';
@@ -36,7 +37,7 @@ class FleetMapCubit extends Cubit<FleetMapState> {
 
   late final FleetMapCoordinator _coordinator;
 
-  Future<void> addSimulatedDevice({
+  Future<Either<Failure, void>> addSimulatedDevice({
     required String deviceId,
     required String name,
     required String imei,

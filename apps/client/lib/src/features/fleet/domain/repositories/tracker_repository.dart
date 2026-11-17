@@ -1,5 +1,8 @@
+import '../../../../core/errors/either.dart';
+import '../../../../core/errors/failure.dart';
+
 abstract interface class TrackerRepository {
-  Future<void> addSimulatedDevice({
+  Future<Either<Failure, void>> addSimulatedDevice({
     required String deviceId,
     required String name,
     required String imei,
