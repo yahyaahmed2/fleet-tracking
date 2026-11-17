@@ -26,26 +26,27 @@ class GeofenceActions {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (context) =>
-          BlocSelector<FleetMapCubit, FleetMapState, FleetMapState>(
-            selector: (state) => state,
-            builder: (context, state) => GeofenceManagerSheet(
-              state: state,
-              onDrawCircle: () =>
-                  unawaited(startCircleDrawing(pageContext, drawingController)),
-              onDrawPolygon: () => unawaited(
-                startPolygonDrawing(pageContext, drawingController),
-              ),
-              onEdit: (geofence) => unawaited(rename(pageContext, geofence)),
-              onAssignDevices: (geofence) =>
-                  unawaited(assignDevices(pageContext, geofence)),
-              onDelete: (geofence) =>
-                  unawaited(confirmDelete(pageContext, geofence)),
-              onRefresh: () => unawaited(cubit.loadGeofences()),
-              onToggleActive: (geofence, {required active}) =>
-                  cubit.updateGeofence(geofence, active: active),
-            ),
+      builder: (context) => BlocProvider.value(
+        value: cubit,
+        child: BlocSelector<FleetMapCubit, FleetMapState, FleetMapState>(
+          selector: (state) => state,
+          builder: (context, state) => GeofenceManagerSheet(
+            state: state,
+            onDrawCircle: () =>
+                unawaited(startCircleDrawing(pageContext, drawingController)),
+            onDrawPolygon: () =>
+                unawaited(startPolygonDrawing(pageContext, drawingController)),
+            onEdit: (geofence) => unawaited(rename(pageContext, geofence)),
+            onAssignDevices: (geofence) =>
+                unawaited(assignDevices(pageContext, geofence)),
+            onDelete: (geofence) =>
+                unawaited(confirmDelete(pageContext, geofence)),
+            onRefresh: () => unawaited(cubit.loadGeofences()),
+            onToggleActive: (geofence, {required active}) =>
+                cubit.updateGeofence(geofence, active: active),
           ),
+        ),
+      ),
     );
   }
 
