@@ -48,7 +48,27 @@ void main() {
     );
   });
 
+  test('uses the actual history duration for playback, not a fixed 1000s window', () {
+    expect(
+      HistoryPlayback.playbackDurationFor(points),
+      const Duration(minutes: 20),
+    );
+  });
+
+  test('falls back to point-count duration when timestamps are unavailable', () {
+    final pointsWithoutTimes = [
+      for (final point in points)
+        FleetHistoryPoint(latitude: point.latitude, longitude: point.longitude),
+    ];
+
+    expect(
+      HistoryPlayback.playbackDurationFor(pointsWithoutTimes),
+      const Duration(seconds: 2),
+    );
+  });
+
   test('returns null time for an empty history', () {
     expect(HistoryPlayback.timeAt(points: const [], progress: 0.5), isNull);
+    expect(HistoryPlayback.playbackDurationFor(const []), Duration.zero);
   });
 }

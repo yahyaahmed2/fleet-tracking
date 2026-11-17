@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../../../core/errors/either.dart';
 import '../../../../core/errors/failure.dart';
 import '../../domain/entities/fleet_device.dart';
+import '../utils/history_playback.dart';
 import '../../domain/entities/fleet_geofence.dart';
 import '../../domain/entities/geo_point.dart';
 import '../../domain/entities/geofence_event.dart';
@@ -18,7 +19,6 @@ import '../../domain/use_cases/observe_tracker.dart';
 import '../cubit/fleet_map_state.dart';
 
 class FleetMapCoordinator {
-  static const Duration _playbackDuration = Duration(seconds: 1000);
   static const Duration _playbackTick = Duration(milliseconds: 100);
 
   FleetMapCoordinator(
@@ -462,6 +462,14 @@ class FleetMapCoordinator {
 
   void _startHistoryPlayback() {
     _playbackTimer?.cancel();
+    final initialState = _readState();
+    final playbackDuration = HistoryPlayback.playbackDurationFor(
+      initialState.historyPoints,
+    );
+    if (playbackDuration <= Duration.zero) {
+      _playbackTimer = null;
+      return;
+    }
     _playbackTimer = Timer.periodic(_playbackTick, (_) {
       final state = _readState();
       if (_isClosed() || !state.isHistoryPlaying) {
@@ -469,10 +477,16 @@ class FleetMapCoordinator {
         _playbackTimer = null;
         return;
       }
+      final duration = HistoryPlayback.playbackDurationFor(state.historyPoints);
+      if (duration <= Duration.zero) {
+        _playbackTimer?.cancel();
+        _playbackTimer = null;
+        return;
+      }
       final nextProgress =
           state.historyPlaybackProgress +
           _playbackTick.inMicroseconds /
-              _playbackDuration.inMicroseconds *
+              duration.inMicroseconds *
               state.historyPlaybackSpeed;
       if (nextProgress >= 1) {
         exitHistoryPlayback();
