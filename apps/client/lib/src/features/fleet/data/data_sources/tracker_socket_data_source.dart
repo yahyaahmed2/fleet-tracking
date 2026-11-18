@@ -5,12 +5,28 @@ import '../../domain/entities/tracker_connection_status.dart';
 import '../models/geofence_event_model.dart';
 import '../models/telemetry_update_model.dart';
 
-class TrackerSocketDataSource {
-  TrackerSocketDataSource({required this._socketUrl});
+abstract class TrackerSocketDataSource {
+  factory TrackerSocketDataSource({required String socketUrl}) =
+      TrackerSocketDataSourceImpl;
+
+  void connect({
+    required void Function(TelemetryUpdateModel update) onTelemetry,
+    required void Function(GeofenceEventModel event) onGeofenceAlert,
+    required void Function(TrackerConnectionStatus status) onConnectionStatus,
+    required void Function(Failure failure) onFailure,
+  });
+
+  void disconnect();
+  Future<void> dispose();
+}
+
+class TrackerSocketDataSourceImpl implements TrackerSocketDataSource {
+  TrackerSocketDataSourceImpl({required this._socketUrl});
 
   final String _socketUrl;
   socket_io.Socket? _socket;
 
+  @override
   void connect({
     required void Function(TelemetryUpdateModel update) onTelemetry,
     required void Function(GeofenceEventModel event) onGeofenceAlert,
@@ -75,10 +91,12 @@ class TrackerSocketDataSource {
     onData(value);
   }
 
+  @override
   void disconnect() {
     _socket?.dispose();
     _socket = null;
   }
 
+  @override
   Future<void> dispose() async => disconnect();
 }

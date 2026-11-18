@@ -5,13 +5,58 @@ import '../models/fleet_geofence_model.dart';
 import '../models/fleet_history_point_model.dart';
 import '../models/geofence_event_model.dart';
 
-class TrackerRemoteDataSource {
-  TrackerRemoteDataSource({required Dio dio}) : _dio = dio;
+abstract class TrackerRemoteDataSource {
+  factory TrackerRemoteDataSource({required Dio dio}) =
+      TrackerRemoteDataSourceImpl;
+
+  String get apiBaseUrl;
+
+  Future<void> createSimulatedDevice({
+    required String deviceId,
+    required String name,
+    required String imei,
+    required double startLat,
+    required double startLng,
+    required double endLat,
+    required double endLng,
+  });
+
+  Future<List<FleetDeviceModel>> fetchDevices();
+  Future<List<DateTime>> fetchHistoryDays(String deviceId);
+  Future<List<FleetHistoryPointModel>> fetchHistory(
+    String deviceId, {
+    required DateTime from,
+    required DateTime to,
+    int limit = 1000,
+  });
+  Future<List<FleetGeofenceModel>> fetchGeofences();
+  Future<FleetGeofenceModel> createGeofence(FleetGeofenceModel geofence);
+  Future<FleetGeofenceModel> updateGeofence(
+    String geofenceId, {
+    String? name,
+    bool? active,
+  });
+  Future<FleetGeofenceModel> assignGeofenceDevices(
+    String geofenceId,
+    List<String> deviceIds,
+  );
+  Future<void> deleteGeofence(String geofenceId);
+  Future<List<GeofenceEventModel>> fetchGeofenceEvents({
+    required String deviceId,
+    required DateTime from,
+    required DateTime to,
+  });
+}
+
+class TrackerRemoteDataSourceImpl implements TrackerRemoteDataSource {
+  TrackerRemoteDataSourceImpl({required this._dio});
 
   final Dio _dio;
 
+  @override
   String get apiBaseUrl => _dio.options.baseUrl;
 
+  @override
   Future<void> createSimulatedDevice({
     required String deviceId,
     required String name,
@@ -35,6 +80,7 @@ class TrackerRemoteDataSource {
     );
   }
 
+  @override
   Future<List<FleetDeviceModel>> fetchDevices() async {
     final response = await _dio.get<Object?>('/api/devices');
     final body = response.data;
@@ -44,6 +90,7 @@ class TrackerRemoteDataSource {
     return (body['data'] as List).map(FleetDeviceModel.fromJson).toList();
   }
 
+  @override
   Future<List<DateTime>> fetchHistoryDays(String deviceId) async {
     final response = await _dio.get<Object?>(
       '/api/devices/${Uri.encodeComponent(deviceId)}/history/days',
@@ -66,6 +113,7 @@ class TrackerRemoteDataSource {
     }).toList();
   }
 
+  @override
   Future<List<FleetHistoryPointModel>> fetchHistory(
     String deviceId, {
     required DateTime from,
@@ -98,6 +146,7 @@ class TrackerRemoteDataSource {
     }
   }
 
+  @override
   Future<List<FleetGeofenceModel>> fetchGeofences() async {
     final response = await _dio.get<Object?>('/api/geofences');
     final body = response.data;
@@ -107,6 +156,7 @@ class TrackerRemoteDataSource {
     return (body['data'] as List).map(FleetGeofenceModel.fromJson).toList();
   }
 
+  @override
   Future<FleetGeofenceModel> createGeofence(FleetGeofenceModel geofence) async {
     final response = await _dio.post<Object?>(
       '/api/geofences',
@@ -115,6 +165,7 @@ class TrackerRemoteDataSource {
     return _geofenceFromResponse(response.data);
   }
 
+  @override
   Future<FleetGeofenceModel> updateGeofence(
     String geofenceId, {
     String? name,
@@ -127,6 +178,7 @@ class TrackerRemoteDataSource {
     return _geofenceFromResponse(response.data);
   }
 
+  @override
   Future<FleetGeofenceModel> assignGeofenceDevices(
     String geofenceId,
     List<String> deviceIds,
@@ -138,12 +190,14 @@ class TrackerRemoteDataSource {
     return _geofenceFromResponse(response.data);
   }
 
+  @override
   Future<void> deleteGeofence(String geofenceId) async {
     await _dio.delete<Object?>(
       '/api/geofences/${Uri.encodeComponent(geofenceId)}',
     );
   }
 
+  @override
   Future<List<GeofenceEventModel>> fetchGeofenceEvents({
     required String deviceId,
     required DateTime from,
