@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import '../../../../core/errors/either.dart';
 import '../../../../core/errors/failure.dart';
 import '../../domain/entities/fleet_geofence.dart';
@@ -64,7 +65,7 @@ class FleetMapCubit extends Cubit<FleetMapState> {
 
   Future<void> loadGeofences() => _coordinator.loadGeofences();
 
-  Future<bool> createCircleGeofence({
+  Future<Either<Failure, void>> createCircleGeofence({
     required String name,
     required GeoPoint center,
     required double radiusMeters,
@@ -74,26 +75,26 @@ class FleetMapCubit extends Cubit<FleetMapState> {
     radiusMeters: radiusMeters,
   );
 
-  Future<bool> createPolygonGeofence({
+  Future<Either<Failure, void>> createPolygonGeofence({
     required String name,
     required List<GeoPoint> vertices,
   }) => _coordinator.createPolygonGeofence(name: name, vertices: vertices);
 
-  Future<bool> createGeofence(FleetGeofence geofence) =>
+  Future<Either<Failure, void>> createGeofence(FleetGeofence geofence) =>
       _coordinator.createGeofence(geofence);
 
-  Future<bool> updateGeofence(
+  Future<Either<Failure, void>> updateGeofence(
     FleetGeofence geofence, {
     String? name,
     bool? active,
   }) => _coordinator.updateGeofence(geofence, name: name, active: active);
 
-  Future<bool> assignGeofenceDevices(
+  Future<Either<Failure, void>> assignGeofenceDevices(
     FleetGeofence geofence,
     List<String> deviceIds,
   ) => _coordinator.assignGeofenceDevices(geofence, deviceIds);
 
-  Future<bool> deleteGeofence(FleetGeofence geofence) =>
+  Future<Either<Failure, void>> deleteGeofence(FleetGeofence geofence) =>
       _coordinator.deleteGeofence(geofence);
 
   Future<void> focusVehicle(VehicleTelemetry vehicle) =>

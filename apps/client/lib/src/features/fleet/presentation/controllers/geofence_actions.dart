@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../../../../core/errors/either.dart';
+import '../../../../core/errors/failure.dart';
 import '../../domain/entities/fleet_geofence.dart';
 import '../../domain/entities/geo_point.dart';
 import '../cubit/fleet_map_cubit.dart';
@@ -166,7 +168,7 @@ class GeofenceActions {
 
   void _showResult(
     BuildContext context,
-    bool successful, {
+    Either<Failure, void> result, {
     required String successMessage,
   }) {
     ScaffoldMessenger.of(context)
@@ -174,9 +176,7 @@ class GeofenceActions {
       ..showSnackBar(
         SnackBar(
           content: Text(
-            successful
-                ? successMessage
-                : 'Unable to save geofence changes. Please retry.',
+            result.fold((failure) => failure.message, (_) => successMessage),
           ),
         ),
       );

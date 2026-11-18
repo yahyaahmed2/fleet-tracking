@@ -21,99 +21,147 @@ class GeofenceCoordinator {
 
   Future<void> loadGeofences() async {
     if (_isClosed()) return;
-    _emitState(_readState().copyWith(
-      isLoadingGeofences: true,
-      clearGeofenceError: true,
-    ));
+    _emitState(
+      _readState().copyWith(isLoadingGeofences: true, clearGeofenceError: true),
+    );
     final result = await _manageGeofences.fetch();
     if (_isClosed()) return;
     result.fold(
-      (failure) => _emitState(_readState().copyWith(
-        isLoadingGeofences: false,
-        geofenceError: failure.message,
-      )),
-      (geofences) => _emitState(_readState().copyWith(
-        geofences: geofences,
-        isLoadingGeofences: false,
-        clearGeofenceError: true,
-      )),
+      (failure) => _emitState(
+        _readState().copyWith(
+          isLoadingGeofences: false,
+          geofenceError: failure.message,
+        ),
+      ),
+      (geofences) => _emitState(
+        _readState().copyWith(
+          geofences: geofences,
+          isLoadingGeofences: false,
+          clearGeofenceError: true,
+        ),
+      ),
     );
   }
 
-  Future<bool> createCircleGeofence({
+  Future<Either<Failure, void>> createCircleGeofence({
     required String name,
     required GeoPoint center,
     required double radiusMeters,
-  }) => createGeofence(FleetGeofence(
-    name: name,
-    shape: GeofenceShape.circle,
-    center: center,
-    radiusMeters: radiusMeters,
-  ));
+  }) => createGeofence(
+    FleetGeofence(
+      name: name,
+      shape: GeofenceShape.circle,
+      center: center,
+      radiusMeters: radiusMeters,
+    ),
+  );
 
-  Future<bool> createPolygonGeofence({
+  Future<Either<Failure, void>> createPolygonGeofence({
     required String name,
     required List<GeoPoint> vertices,
-  }) => createGeofence(FleetGeofence(
-    name: name,
-    shape: GeofenceShape.polygon,
-    vertices: vertices,
-  ));
+  }) => createGeofence(
+    FleetGeofence(name: name, shape: GeofenceShape.polygon, vertices: vertices),
+  );
 
-  Future<bool> createGeofence(FleetGeofence geofence) => _runMutation(() async {
-    final result = await _manageGeofences.create(geofence);
-    return result.map((created) => _emitState(_readState().copyWith(
-      geofences: [created, ..._readState().geofences],
-    )));
-  });
+  Future<Either<Failure, void>> createGeofence(FleetGeofence geofence) =>
+      _runMutation(
+        () => _manageGeofences.create(geofence),
+        onSuccess: (state, created) =>
+            state.copyWith(geofences: [created, ...state.geofences]),
+      );
 
-  Future<bool> updateGeofence(FleetGeofence geofence, {String? name, bool? active}) =>
-      _runMutation(() async {
-        final id = geofence.id;
-        if (id == null) return Left(ValidationFailure('Cannot update an unsaved geofence.'));
-        final result = await _manageGeofences.update(id, name: name, active: active);
-        return result.map((updated) => _emitState(_readState().copyWith(
-          geofences: _replaceGeofence(updated),
-        )));
-      });
+  Future<Either<Failure, void>> updateGeofence(
+    FleetGeofence geofence, {
+    String? name,
+    bool? active,
+  }) => _runMutation(
+    () async {
+      final id = geofence.id;
+      if (id == null) {
+        return Left<Failure, FleetGeofence>(
+          ValidationFailure('Cannot update an unsaved geofence.'),
+        );
+      }
+      return _manageGeofences.update(id, name: name, active: active);
+    },
+    onSuccess: (state, updated) =>
+        state.copyWith(geofences: _replaceGeofence(updated)),
+  );
 
-  Future<bool> assignGeofenceDevices(FleetGeofence geofence, List<String> deviceIds) =>
-      _runMutation(() async {
-        final id = geofence.id;
-        if (id == null) return Left(ValidationFailure('Cannot assign an unsaved geofence.'));
-        final result = await _manageGeofences.assignDevices(id, deviceIds);
-        return result.map((updated) => _emitState(_readState().copyWith(
-          geofences: _replaceGeofence(updated),
-        )));
-      });
+  Future<Either<Failure, void>> assignGeofenceDevices(
+    FleetGeofence geofence,
+    List<String> deviceIds,
+  ) => _runMutation(
+    () async {
+      final id = geofence.id;
+      if (id == null) {
+        return Left<Failure, FleetGeofence>(
+          ValidationFailure('Cannot assign an unsaved geofence.'),
+        );
+      }
+      return _manageGeofences.assignDevices(id, deviceIds);
+    },
+    onSuccess: (state, updated) =>
+        state.copyWith(geofences: _replaceGeofence(updated)),
+  );
 
-  Future<bool> deleteGeofence(FleetGeofence geofence) => _runMutation(() async {
-    final id = geofence.id;
-    if (id == null) return Left(ValidationFailure('Cannot delete an unsaved geofence.'));
-    final result = await _manageGeofences.delete(id);
-    return result.map((_) => _emitState(_readState().copyWith(
-      geofences: _readState().geofences.where((item) => item.id != id).toList(),
-    )));
-  });
+  Future<Either<Failure, void>> deleteGeofence(FleetGeofence geofence) =>
+      _runMutation(
+        () async {
+          final id = geofence.id;
+          if (id == null) {
+            return Left(
+              ValidationFailure('Cannot delete an unsaved geofence.'),
+            );
+          }
+          final result = await _manageGeofences.delete(id);
+          return result.map((_) => true);
+        },
+        onSuccess: (state, _) {
+          final id = geofence.id;
+          return state.copyWith(
+            geofences: state.geofences.where((item) => item.id != id).toList(),
+          );
+        },
+      );
 
   List<FleetGeofence> _replaceGeofence(FleetGeofence replacement) => [
     for (final fence in _readState().geofences)
       if (fence.id == replacement.id) replacement else fence,
   ];
 
-  Future<bool> _runMutation(Future<Either<Failure, void>> Function() action) async {
-    if (_isClosed()) return false;
-    _emitState(_readState().copyWith(isSavingGeofence: true, clearGeofenceError: true));
+  Future<Either<Failure, void>> _runMutation<T>(
+    Future<Either<Failure, T>> Function() action, {
+    required FleetMapState Function(FleetMapState state, T value) onSuccess,
+  }) async {
+    if (_isClosed()) {
+      return Left(CancelledFailure('The geofence operation was cancelled.'));
+    }
+    _emitState(
+      _readState().copyWith(isSavingGeofence: true, clearGeofenceError: true),
+    );
     final result = await action();
-    if (_isClosed()) return false;
+    if (_isClosed()) {
+      return Left(CancelledFailure('The geofence operation was cancelled.'));
+    }
     return result.fold(
       (failure) {
-        _emitState(_readState().copyWith(isSavingGeofence: false, geofenceError: failure.message));
-        return false;
+        _emitState(
+          _readState().copyWith(
+            isSavingGeofence: false,
+            geofenceError: failure.message,
+          ),
+        );
+        return Left(failure);
       },
-      (_) {
-        _emitState(_readState().copyWith(isSavingGeofence: false, clearGeofenceError: true));
-        return true;
+      (value) {
+        _emitState(
+          onSuccess(
+            _readState(),
+            value,
+          ).copyWith(isSavingGeofence: false, clearGeofenceError: true),
+        );
+        return const Right(null);
       },
     );
   }

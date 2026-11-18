@@ -27,6 +27,7 @@ class _FleetRepository implements FleetRepository, TrackerRepository {
     this.historyPoints = const [],
     this.geofenceEvents = const [],
     this.geofences = const [],
+    this.geofenceMutationFailure,
   });
 
   final List<FleetDevice> devices;
@@ -34,6 +35,7 @@ class _FleetRepository implements FleetRepository, TrackerRepository {
   final List<FleetHistoryPoint> historyPoints;
   final List<GeofenceEvent> geofenceEvents;
   final List<FleetGeofence> geofences;
+  final Failure? geofenceMutationFailure;
   Map<String, Object?>? simulatedDeviceArguments;
 
   @override
@@ -82,18 +84,22 @@ class _FleetRepository implements FleetRepository, TrackerRepository {
   @override
   Future<Either<Failure, FleetGeofence>> createGeofence(
     FleetGeofence geofence,
-  ) async => Right(
-    FleetGeofence(
-      id: 'zone-1',
-      name: geofence.name,
-      shape: geofence.shape,
-      center: geofence.center,
-      radiusMeters: geofence.radiusMeters,
-      vertices: geofence.vertices,
-      deviceIds: geofence.deviceIds,
-      active: geofence.active,
-    ),
-  );
+  ) async {
+    final failure = geofenceMutationFailure;
+    if (failure != null) return Left(failure);
+    return Right(
+      FleetGeofence(
+        id: 'zone-1',
+        name: geofence.name,
+        shape: geofence.shape,
+        center: geofence.center,
+        radiusMeters: geofence.radiusMeters,
+        vertices: geofence.vertices,
+        deviceIds: geofence.deviceIds,
+        active: geofence.active,
+      ),
+    );
+  }
 
   @override
   Future<Either<Failure, FleetGeofence>> updateGeofence(
@@ -241,6 +247,30 @@ void main() {
       'endLat': 32.0,
       'endLng': 33.0,
     });
+    await cubit.close();
+  });
+
+  test('preserves geofence mutation failures as Either results', () async {
+    final cubit = _createCubit(
+      _FleetRepository(
+        geofenceMutationFailure: const ServerFailure('Unable to create zone.'),
+      ),
+      _TelemetryRepository(),
+    );
+
+    final result = await cubit.createGeofence(
+      FleetGeofence(
+        name: 'Depot',
+        shape: GeofenceShape.circle,
+        center: const GeoPoint(latitude: 30, longitude: 31),
+        radiusMeters: 100,
+      ),
+    );
+
+    expect(result.isLeft, isTrue);
+    expect(result.left.message, 'Unable to create zone.');
+    expect(cubit.state.geofenceError, 'Unable to create zone.');
+    expect(cubit.state.isSavingGeofence, isFalse);
     await cubit.close();
   });
 

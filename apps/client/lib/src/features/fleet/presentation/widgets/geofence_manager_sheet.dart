@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/errors/either.dart';
+import '../../../../core/errors/failure.dart';
 import '../../domain/entities/fleet_geofence.dart';
 import '../../domain/entities/geofence_event.dart';
 import '../cubit/fleet_map_state.dart';
@@ -26,7 +28,10 @@ class GeofenceManagerSheet extends StatelessWidget {
   final ValueChanged<FleetGeofence> onAssignDevices;
   final ValueChanged<FleetGeofence> onDelete;
   final VoidCallback onRefresh;
-  final Future<bool> Function(FleetGeofence geofence, {required bool active})
+  final Future<Either<Failure, void>> Function(
+    FleetGeofence geofence, {
+    required bool active,
+  })
   onToggleActive;
 
   @override

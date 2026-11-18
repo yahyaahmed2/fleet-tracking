@@ -84,7 +84,7 @@ class FleetMapCoordinator {
   void setSearchQuery(String query) => _devices.setSearchQuery(query);
   Future<void> loadGeofences() => _geofences.loadGeofences();
 
-  Future<bool> createCircleGeofence({
+  Future<Either<Failure, void>> createCircleGeofence({
     required String name,
     required GeoPoint center,
     required double radiusMeters,
@@ -94,18 +94,23 @@ class FleetMapCoordinator {
     radiusMeters: radiusMeters,
   );
 
-  Future<bool> createPolygonGeofence({
+  Future<Either<Failure, void>> createPolygonGeofence({
     required String name,
     required List<GeoPoint> vertices,
   }) => _geofences.createPolygonGeofence(name: name, vertices: vertices);
 
-  Future<bool> createGeofence(FleetGeofence geofence) =>
+  Future<Either<Failure, void>> createGeofence(FleetGeofence geofence) =>
       _geofences.createGeofence(geofence);
-  Future<bool> updateGeofence(FleetGeofence geofence, {String? name, bool? active}) =>
-      _geofences.updateGeofence(geofence, name: name, active: active);
-  Future<bool> assignGeofenceDevices(FleetGeofence geofence, List<String> deviceIds) =>
-      _geofences.assignGeofenceDevices(geofence, deviceIds);
-  Future<bool> deleteGeofence(FleetGeofence geofence) =>
+  Future<Either<Failure, void>> updateGeofence(
+    FleetGeofence geofence, {
+    String? name,
+    bool? active,
+  }) => _geofences.updateGeofence(geofence, name: name, active: active);
+  Future<Either<Failure, void>> assignGeofenceDevices(
+    FleetGeofence geofence,
+    List<String> deviceIds,
+  ) => _geofences.assignGeofenceDevices(geofence, deviceIds);
+  Future<Either<Failure, void>> deleteGeofence(FleetGeofence geofence) =>
       _geofences.deleteGeofence(geofence);
 
   Future<void> focusVehicle(VehicleTelemetry vehicle) =>
@@ -117,8 +122,10 @@ class FleetMapCoordinator {
       _history.loadHistory(vehicle, day: day);
   void pauseHistoryPlayback() => _history.pauseHistoryPlayback();
   void resumeHistoryPlayback() => _history.resumeHistoryPlayback();
-  void seekHistoryPlayback(double progress) => _history.seekHistoryPlayback(progress);
-  void setHistoryPlaybackSpeed(double speed) => _history.setHistoryPlaybackSpeed(speed);
+  void seekHistoryPlayback(double progress) =>
+      _history.seekHistoryPlayback(progress);
+  void setHistoryPlaybackSpeed(double speed) =>
+      _history.setHistoryPlaybackSpeed(speed);
   void exitHistoryPlayback() => _history.exitHistoryPlayback();
   void stopFollowing() => _devices.stopFollowing();
 
