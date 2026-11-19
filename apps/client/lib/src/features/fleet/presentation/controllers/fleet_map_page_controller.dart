@@ -9,6 +9,7 @@ import '../../domain/entities/geofence_event.dart';
 import '../../domain/entities/vehicle_telemetry.dart';
 import '../cubit/fleet_map_cubit.dart';
 import '../cubit/fleet_map_state.dart';
+import '../utils/history_playback.dart';
 import '../widgets/add_device_dialog.dart';
 import 'geofence_actions.dart';
 import 'geofence_drawing_controller.dart';
@@ -85,9 +86,20 @@ class FleetMapPageController {
     final previousDeviceId = _lastPlaybackDeviceId;
     final deviceId = state.historyPlaybackDeviceId;
     _lastPlaybackDeviceId = deviceId;
-    if (deviceId != previousDeviceId) _fittedPlaybackDeviceId = null;
+    if (deviceId != previousDeviceId) {
+      _fittedPlaybackDeviceId = null;
+      markerAnimator.remove('history-playback-position');
+    }
 
     if (deviceId != null && state.historyPoints.isNotEmpty) {
+      markerAnimator.animateToPosition(
+        'history-playback-position',
+        HistoryPlayback.positionAt(
+          points: state.historyPoints,
+          progress: state.historyPlaybackProgress,
+        ),
+        duration: const Duration(milliseconds: 100),
+      );
       if (_fittedPlaybackDeviceId != deviceId) {
         _fittedPlaybackDeviceId = deviceId;
         unawaited(cameraController.fitPlayback(state));

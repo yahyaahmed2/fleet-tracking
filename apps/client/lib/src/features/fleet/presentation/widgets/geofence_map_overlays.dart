@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
@@ -9,25 +10,40 @@ abstract final class GeofenceMapOverlays {
   static LatLng toLatLng(GeoPoint point) =>
       LatLng(point.latitude, point.longitude);
 
-  static Set<Marker> eventMarkers(List<GeofenceEvent> events) => events
-      .map(
-        (event) => Marker(
-          markerId: MarkerId('geofence-event-${event.id}'),
-          position: toLatLng(event.position),
-          icon: BitmapDescriptor.defaultMarkerWithHue(
-            event.transition == GeofenceTransition.enter
-                ? BitmapDescriptor.hueGreen
-                : BitmapDescriptor.hueRed,
-          ),
-          infoWindow: InfoWindow(
-            title:
-                '${event.transition == GeofenceTransition.enter ? 'Entered' : 'Left'} ${event.geofenceName}',
-            snippet:
-                '${event.deviceId} · ${_formatEventTime(event.occurredAt)}',
-          ),
+  static Set<Marker> eventMarkers(List<GeofenceEvent> events) => events.map((
+    event,
+  ) {
+    final markerId = MarkerId('geofence-event-${event.id}');
+    final position = toLatLng(event.position);
+    final infoWindow = InfoWindow(
+      title:
+          '${event.transition == GeofenceTransition.enter ? 'Entered' : 'Left'} ${event.geofenceName}',
+      snippet: '${event.deviceId} · ${_formatEventTime(event.occurredAt)}',
+    );
+    if (kIsWeb) {
+      return AdvancedMarker(
+        markerId: markerId,
+        position: position,
+        icon: PinConfig(
+          backgroundColor: event.transition == GeofenceTransition.enter
+              ? const Color(0xFF34A853)
+              : const Color(0xFFEA4335),
         ),
-      )
-      .toSet();
+        anchor: const Offset(0.5, 1),
+        infoWindow: infoWindow,
+      );
+    }
+    return Marker(
+      markerId: markerId,
+      position: position,
+      icon: BitmapDescriptor.defaultMarkerWithHue(
+        event.transition == GeofenceTransition.enter
+            ? BitmapDescriptor.hueGreen
+            : BitmapDescriptor.hueRed,
+      ),
+      infoWindow: infoWindow,
+    );
+  }).toSet();
 
   static Set<Circle> circles(List<FleetGeofence> geofences) => geofences
       .where(

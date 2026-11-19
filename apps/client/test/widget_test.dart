@@ -340,6 +340,13 @@ void main() {
     slider.onChangeStart?.call(slider.value);
     slider.onChanged!(0.5);
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    final transitioningMarker = tester
+        .widget<GoogleMap>(find.byType(GoogleMap))
+        .markers
+        .single;
+    expect(transitioningMarker.position, const LatLng(30.0425, 31.2325));
+    await tester.pump(const Duration(milliseconds: 50));
     final halfwayMarker = tester
         .widget<GoogleMap>(find.byType(GoogleMap))
         .markers
@@ -369,9 +376,17 @@ void main() {
     final repository = _FakeFleetRepository(
       () async => Right([_device()]),
       historyDays: [DateTime.utc(2026, 11, 10)],
-      history: const [
-        FleetHistoryPoint(latitude: 30.04, longitude: 31.23),
-        FleetHistoryPoint(latitude: 30.05, longitude: 31.24),
+      history: [
+        FleetHistoryPoint(
+          latitude: 30.04,
+          longitude: 31.23,
+          recordedAt: DateTime.utc(2026, 11, 10),
+        ),
+        FleetHistoryPoint(
+          latitude: 30.05,
+          longitude: 31.24,
+          recordedAt: DateTime.utc(2026, 11, 10, 0, 1),
+        ),
       ],
     );
     await tester.pumpWidget(MaterialApp(home: _fleetMap(repository)));

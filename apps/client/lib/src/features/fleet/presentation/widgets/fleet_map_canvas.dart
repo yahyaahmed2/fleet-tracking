@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
@@ -14,6 +15,8 @@ class FleetMapCanvas extends StatelessWidget {
     super.key,
     required this.state,
     required this.markerPositions,
+    required this.markerRotations,
+    required this.vehicleIcon,
     required this.drawingMode,
     required this.polygonDraft,
     required this.onTap,
@@ -25,6 +28,8 @@ class FleetMapCanvas extends StatelessWidget {
 
   final FleetMapState state;
   final Map<String, LatLng> markerPositions;
+  final Map<String, double> markerRotations;
+  final BitmapDescriptor? vehicleIcon;
   final GeofenceDrawingMode? drawingMode;
   final List<LatLng> polygonDraft;
   final ValueChanged<LatLng> onTap;
@@ -34,6 +39,15 @@ class FleetMapCanvas extends StatelessWidget {
   @override
   Widget build(BuildContext context) => GoogleMap(
     initialCameraPosition: const CameraPosition(target: _cairo, zoom: 12.5),
+    markerType: kIsWeb
+        ? GoogleMapMarkerType.advancedMarker
+        : GoogleMapMarkerType.marker,
+    mapId: kIsWeb
+        ? const String.fromEnvironment(
+            'GOOGLE_MAPS_MAP_ID',
+            defaultValue: 'DEMO_MAP_ID',
+          )
+        : null,
     markers: _markers(),
     circles: GeofenceMapOverlays.circles(state.geofences),
     polygons: {
@@ -64,12 +78,10 @@ class FleetMapCanvas extends StatelessWidget {
         progress: state.historyPlaybackProgress,
       );
       return {
-        Marker(
+        _vehicleMarker(
           markerId: const MarkerId('history-playback-position'),
-          position: position,
-          icon: BitmapDescriptor.defaultMarkerWithHue(
-            BitmapDescriptor.hueAzure,
-          ),
+          position: markerPositions['history-playback-position'] ?? position,
+          rotation: markerRotations['history-playback-position'] ?? 0,
           infoWindow: InfoWindow(
             title: state.vehicle(playbackDeviceId)?.name ?? playbackDeviceId,
             snippet: _formatTime(
@@ -86,22 +98,54 @@ class FleetMapCanvas extends StatelessWidget {
 
     return {
       ...state.filteredVehicles.map((vehicle) {
-        return Marker(
+        return _vehicleMarker(
           markerId: MarkerId(vehicle.deviceId),
           position:
               markerPositions[vehicle.deviceId] ?? _toLatLng(vehicle.position),
-          icon: BitmapDescriptor.defaultMarker,
+          rotation: markerRotations[vehicle.deviceId] ?? vehicle.heading ?? 0,
+          onTap: () => onVehicleTap(vehicle),
           infoWindow: InfoWindow(
             title: vehicle.name ?? vehicle.deviceId,
             snippet: vehicle.speed == null
                 ? vehicle.deviceId
                 : '${vehicle.speed!.toStringAsFixed(0)} km/h | Heading: ${vehicle.heading!.toInt()}°',
           ),
-          onTap: () => onVehicleTap(vehicle),
         );
       }),
       ...GeofenceMapOverlays.eventMarkers(state.geofenceEvents),
     };
+  }
+
+  Marker _vehicleMarker({
+    required MarkerId markerId,
+    required LatLng position,
+    required double rotation,
+    required InfoWindow infoWindow,
+    VoidCallback? onTap,
+  }) {
+    final icon = vehicleIcon ?? BitmapDescriptor.defaultMarker;
+    if (kIsWeb) {
+      return AdvancedMarker(
+        markerId: markerId,
+        position: position,
+        rotation: rotation,
+        icon: icon,
+        flat: true,
+        anchor: const Offset(0.5, 0.5),
+        infoWindow: infoWindow,
+        onTap: onTap,
+      );
+    }
+    return Marker(
+      markerId: markerId,
+      position: position,
+      rotation: rotation,
+      icon: icon,
+      flat: true,
+      anchor: const Offset(0.5, 0.5),
+      infoWindow: infoWindow,
+      onTap: onTap,
+    );
   }
 
   Set<Polyline> _polylines() {
