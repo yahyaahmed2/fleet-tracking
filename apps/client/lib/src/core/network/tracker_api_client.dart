@@ -4,12 +4,15 @@ import 'package:dio/dio.dart';
 class TrackerApiClient {
   TrackerApiClient._();
 
-  static Dio create({required String baseUrl}) => Dio(
+  static Dio create({required String baseUrl, String? token}) => Dio(
     BaseOptions(
       baseUrl: baseUrl,
       connectTimeout: const Duration(seconds: 5),
       receiveTimeout: const Duration(seconds: 10),
-      headers: const {'Accept': 'application/json'},
+      headers: {
+        'Accept': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      },
     ),
   );
 }

@@ -14,13 +14,16 @@ import '../../features/fleet/domain/use_cases/manage_fleet_geofences.dart';
 import '../../features/fleet/domain/use_cases/observe_tracker.dart';
 import '../../features/fleet/presentation/cubit/fleet_map_cubit.dart';
 
-FleetMapCubit createFleetMapCubit(AppConfig config) {
-  final Dio apiClient = TrackerApiClient.create(baseUrl: config.apiUrl);
+FleetMapCubit createFleetMapCubit(AppConfig config, String accessToken) {
+  final Dio apiClient = TrackerApiClient.create(
+    baseUrl: config.apiUrl,
+    token: accessToken,
+  );
   final fleetRepository = FleetRepositoryImpl(
     TrackerRemoteDataSource(dio: apiClient),
   );
   final telemetryRepository = TelemetryRepositoryImpl(
-    TrackerSocketDataSource(socketUrl: config.socketUrl),
+    TrackerSocketDataSource(socketUrl: config.socketUrl, token: accessToken),
   );
   return FleetMapCubit(
     FetchFleetDevices(fleetRepository),

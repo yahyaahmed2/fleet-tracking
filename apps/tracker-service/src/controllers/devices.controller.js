@@ -15,9 +15,9 @@ async function getCommandChannel() {
     return commandChannelPromise;
 }
 
-export async function getDevicesHandler(_request, response) {
+export async function getDevicesHandler(request, response) {
     try {
-        const devices = await getDevices();
+        const devices = await getDevices(request.user.id);
         response.json({ data: devices });
     }
     catch (error) {
@@ -36,11 +36,37 @@ export async function createAndSimulateDevice(req, res) {
       return res.status(400).json({ success: false, error: 'Provide a device ID, name, IMEI, and valid start/end coordinates.' });
     }
     const id = deviceId.trim();
-    const device = await DeviceModel.findOneAndUpdate(
-      { _id: id },
-      { $set: { name: name.trim(), imei: imei.trim(), lastSeenAt: new Date(), lastPosition: { type: 'Point', coordinates: [startLng, startLat] }, speed: 0, heading: 0, ignition: true } },
-      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
-    );
+    const existing = await DeviceModel.findById(id).lean();
+    if (existing && existing.ownerId?.toString() !== req.user.id) {
+      return res.status(409).json({ success: false, error: 'Device ID is already registered.' });
+    }
+    const fields = {
+      name: name.trim(),
+      imei: imei.trim(),
+      lastSeenAt: new Date(),
+      lastPosition: { type: 'Point', coordinates: [startLng, startLat] },
+      speed: 0,
+      heading: 0,
+      ignition: true
+    };
+    let device;
+    try {
+      device = existing
+        ? await DeviceModel.findOneAndUpdate(
+          { _id: id, ownerId: req.user.id },
+          { $set: fields },
+          { new: true, runValidators: true }
+        )
+        : await DeviceModel.create({ _id: id, ownerId: req.user.id, imei: imei.trim(), ...fields });
+    } catch (error) {
+      if (error?.code === 11000) {
+        return res.status(409).json({ success: false, error: 'Device ID is already registered.' });
+      }
+      throw error;
+    }
+    if (!device) {
+      return res.status(409).json({ success: false, error: 'Device ID is already registered.' });
+    }
     const channel = await getCommandChannel();
     channel.sendToQueue(SIMULATOR_COMMAND_QUEUE, Buffer.from(JSON.stringify({
       action: 'START_SIMULATION', deviceId: id, name: name.trim(), imei: imei.trim(),

@@ -20,7 +20,7 @@ export function createTelemetryMessageHandler(channel, dependencies = {}) {
         const processGeofences = async () => {
             const events = await evaluate(telemetry);
             for (const event of events) {
-                broadcastAlert(event);
+                await broadcastAlert(event);
             }
         };
         try {
@@ -44,7 +44,7 @@ export function createTelemetryMessageHandler(channel, dependencies = {}) {
             telemetry = validationResult.data;
             await persistTelemetry(telemetry);
             await processGeofences();
-            broadcastUpdate(telemetry);
+            await broadcastUpdate(telemetry);
             channel.ack(msg);
         }
         catch (error) {

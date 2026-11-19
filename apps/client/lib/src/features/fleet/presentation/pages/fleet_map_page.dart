@@ -16,9 +16,10 @@ import '../widgets/live_overlays.dart';
 import '../widgets/playback_overlay.dart';
 
 class FleetMapPage extends StatefulWidget {
-  const FleetMapPage({super.key, required this.socketUrl});
+  const FleetMapPage({super.key, required this.socketUrl, this.onSignOut});
 
   final String socketUrl;
+  final VoidCallback? onSignOut;
 
   @override
   State<FleetMapPage> createState() => _FleetMapPageState();
@@ -102,6 +103,7 @@ class _FleetMapPageState extends State<FleetMapPage>
                     LiveOverlays(
                       state: state,
                       socketUrl: widget.socketUrl,
+                      onSignOut: widget.onSignOut,
                       searchController: _controller.searchController,
                       onManageGeofences: () => unawaited(
                         _controller.geofenceActions.openManager(

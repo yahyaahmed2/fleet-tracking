@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 
 const DeviceSchema = new mongoose.Schema({
     _id: { type: String, required: true },
+    ownerId: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true },
     name: { type: String, required: true },
     imei: { type: String, required: true },
     lastSeenAt: { type: Date, required: true },

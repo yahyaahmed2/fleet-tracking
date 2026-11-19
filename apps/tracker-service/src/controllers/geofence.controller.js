@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { DeviceModel } from "../models/device.model.js";
 import {
     createGeofence,
     deleteGeofence,
@@ -43,7 +44,7 @@ export async function createGeofenceHandler(request, response) {
         return;
     }
     try {
-        const geofence = await createGeofence(request.body);
+        const geofence = await createGeofence(request.body, request.user.id);
         response.status(201).json({ data: geofence });
     }
     catch (error) {
@@ -51,9 +52,9 @@ export async function createGeofenceHandler(request, response) {
     }
 }
 
-export async function listGeofencesHandler(_request, response) {
+export async function listGeofencesHandler(request, response) {
     try {
-        response.json({ data: await listGeofences() });
+        response.json({ data: await listGeofences(request.user.id) });
     }
     catch (error) {
         reportError(response, "Failed to fetch geofences.", error);
@@ -66,7 +67,7 @@ export async function getGeofenceHandler(request, response) {
         return;
     }
     try {
-        const geofence = await getGeofence(request.params.id);
+        const geofence = await getGeofence(request.params.id, request.user.id);
         if (!geofence) {
             response.status(404).json({ error: "Geofence not found." });
             return;
@@ -89,7 +90,7 @@ export async function updateGeofenceHandler(request, response) {
         return;
     }
     try {
-        const result = await updateGeofence(request.params.id, request.body);
+        const result = await updateGeofence(request.params.id, request.body, request.user.id);
         if (!result) {
             response.status(404).json({ error: "Geofence not found." });
             return;
@@ -111,7 +112,7 @@ export async function deleteGeofenceHandler(request, response) {
         return;
     }
     try {
-        const geofence = await deleteGeofence(request.params.id);
+        const geofence = await deleteGeofence(request.params.id, request.user.id);
         if (!geofence) {
             response.status(404).json({ error: "Geofence not found." });
             return;
@@ -136,7 +137,7 @@ export async function replaceGeofenceDevicesHandler(request, response) {
         return;
     }
     try {
-        const result = await replaceGeofenceDevices(request.params.id, deviceIds);
+        const result = await replaceGeofenceDevices(request.params.id, deviceIds, request.user.id);
         if (!result) {
             response.status(404).json({ error: "Geofence not found." });
             return;
@@ -186,8 +187,15 @@ export async function listGeofenceEventsHandler(request, response) {
         }
     }
     try {
+        const ownedDevices = await DeviceModel.find({ ownerId: request.user.id }, { _id: 1 }).lean();
+        const deviceIds = ownedDevices.map(({ _id }) => _id);
+        if (deviceId !== undefined && !deviceIds.includes(deviceId)) {
+            response.status(404).json({ error: "Device not found." });
+            return;
+        }
         const events = await listGeofenceEvents({
             deviceId,
+            deviceIds,
             geofenceId,
             from: parsedFrom,
             to: parsedTo,

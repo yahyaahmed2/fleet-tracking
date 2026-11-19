@@ -1,9 +1,11 @@
 import { GeofenceEventModel } from "../models/geofence-event.model.js";
 
-export async function listGeofenceEvents({ deviceId, geofenceId, from, to, page, limit }) {
+export async function listGeofenceEvents({ deviceId, deviceIds, geofenceId, from, to, page, limit }) {
     const filter = {};
     if (deviceId) {
         filter.deviceId = deviceId;
+    } else {
+        filter.deviceId = { $in: deviceIds };
     }
     if (geofenceId) {
         filter.geofenceId = geofenceId;

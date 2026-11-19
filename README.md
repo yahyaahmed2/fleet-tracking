@@ -11,6 +11,7 @@ A local fleet tracking prototype with a Node.js telemetry simulator and tracker 
 - **Live Streaming & WebSockets**: Low-latency vehicle position updates and geofence alerts pushed via Socket.IO.
 - **Historical trip playback**: REST API returns a device's points for ranges up to 24 hours with pagination. The client draws the route and supports play, pause, speed changes, and timeline scrubbing. Long-stop markers are not implemented.
 - **Flutter client**: One Flutter codebase for web and mobile, with live map markers, device search, follow mode, connection status, geofence drawing and management, and live enter/leave alerts. Cross-platform operation still needs verification in the target environment.
+- **JWT authentication and fleet ownership**: Users sign up and log in with email/password. Password hashes and vehicle ownership are stored in MongoDB; REST and Socket.IO access require a signed JWT. An optional one-time invitation code grants access to specific existing vehicles.
 
 ---
 
@@ -190,6 +191,28 @@ Copy-Item apps\simulator\.env.local.example apps\simulator\.env.local
 Copy-Item apps\tracker-service\.env.local.example apps\tracker-service\.env.local
 ```
 
+Set `JWT_SECRET` in the tracker environment to a private random value of at
+least 32 bytes. For example, generate one with
+`node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"`.
+Do not use the example placeholder in a deployed environment.
+
+To grant a new account access to existing devices, configure
+`DEVICE_INVITES` as a JSON object mapping private, one-time codes to device
+IDs, for example:
+
+```dotenv
+DEVICE_INVITES={"fleet-invite-a-long-random-code":["TRK-0001","TRK-0002","TRK-0003","TRK-0004","TRK-0005"]}
+```
+
+Give the code to its intended user. It can be redeemed once at signup; the
+code's hash and the resulting account/device ownership are persisted in
+MongoDB. Signup without an invitation remains available, but does not reveal
+existing vehicles. Newly simulated vehicles belong to the authenticated user
+who created them.
+
+The five demo vehicle IDs are `TRK-0001` through `TRK-0005`; use all five IDs
+in the invitation's array if the account should see the complete demo fleet.
+
 The local `dev` and migration scripts load `.env.local` after `.env`, so its
 `localhost` URLs override the Compose hostnames. This local Compose setup uses
 RabbitMQ's `guest` / `guest` account and disables its loopback-only restriction
@@ -301,15 +324,18 @@ For local development, set the service URLs in each `.env` file to use
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/health` | Readiness status for MongoDB and RabbitMQ connectivity |
-| `GET` | `/api/devices` | Returns each device's last position and last-seen time |
-| `POST` | `/api/devices/simulate` | Creates a device and requests a simulator route for it |
-| `GET` | `/api/devices/:id/history` | Fetches historical track points (Query params: `from`, `to`, `page`, `limit`) |
-| `GET` | `/api/devices/:id/history/days` | Lists UTC dates with history for a device |
-| `GET` | `/api/geofences` | Lists all defined geofence zones |
-| `POST` | `/api/geofences` | Creates a circular or polygonal geofence zone |
-| `GET` | `/api/geofence-events` | Retrieves enter/leave alert log history; supports `deviceId`, `geofenceId`, `from`, `to`, `page`, and `limit` |
+| `POST` | `/api/auth/signup` | Create an account; optional JSON `invitationCode` grants access to configured devices |
+| `POST` | `/api/auth/login` | Exchange email/password for a JWT access token |
+| `GET` | `/api/devices` | Returns the signed-in user's devices and last positions |
+| `POST` | `/api/devices/simulate` | Creates a device owned by the signed-in user and requests a simulator route |
+| `GET` | `/api/devices/:id/history` | Fetches history only for an owned device (query: `from`, `to`, `page`, `limit`) |
+| `GET` | `/api/devices/:id/history/days` | Lists history dates only for an owned device |
+| `GET` | `/api/geofences` | Lists the signed-in user's geofences |
+| `POST` | `/api/geofences` | Creates a circular or polygonal geofence for the signed-in user |
+| `GET` | `/api/geofence-events` | Retrieves alert history only for the signed-in user's devices |
 
 Geofence management also supports `GET /api/geofences/:id`, `PATCH /api/geofences/:id`, `DELETE /api/geofences/:id`, and `PUT /api/geofences/:id/devices` to replace assigned devices. Circle coordinates use `{ "center": { "lat": ..., "lng": ... }, "radiusMeters": ... }`; polygon vertices use `[longitude, latitude]` pairs.
+All `/api` endpoints except signup and login require an `Authorization: Bearer <token>` header. Socket.IO connections provide the same token in `auth.token`; live updates are emitted only to the owner of the updated device.
 
 Invalid JSON and schema-invalid telemetry is preserved in the durable
 `telemetry_dead_letter_queue`. The original queue message is acknowledged only

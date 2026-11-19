@@ -115,6 +115,13 @@ class FleetMapPageController {
           cameraController.moveTo(_toLatLng(vehicle.position), zoom: 15),
         );
       }
+    } else if (state.followDeviceId != null) {
+      final vehicle = state.vehicle(state.followDeviceId);
+      if (vehicle != null) {
+        unawaited(
+          cameraController.moveTo(_toLatLng(vehicle.position), zoom: 15),
+        );
+      }
     }
   }
 

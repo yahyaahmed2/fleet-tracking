@@ -16,6 +16,7 @@ class LiveOverlays extends StatelessWidget {
     super.key,
     required this.state,
     required this.socketUrl,
+    this.onSignOut,
     required this.searchController,
     required this.onManageGeofences,
     required this.onVehicleTap,
@@ -34,6 +35,7 @@ class LiveOverlays extends StatelessWidget {
 
   final FleetMapState state;
   final String socketUrl;
+  final VoidCallback? onSignOut;
   final TextEditingController searchController;
   final VoidCallback onManageGeofences;
   final ValueChanged<VehicleTelemetry> onVehicleTap;
@@ -79,6 +81,7 @@ class LiveOverlays extends StatelessWidget {
               socketError: state.socketError,
               vehicleCount: vehicles.length,
               socketUrl: socketUrl,
+              onSignOut: onSignOut,
               isLoadingDevices: state.isLoadingDevices,
               deviceLoadError: state.deviceLoadError,
             ),

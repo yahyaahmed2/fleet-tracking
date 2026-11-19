@@ -7,6 +7,7 @@ class MapHeader extends StatelessWidget {
     required this.socketError,
     required this.vehicleCount,
     required this.socketUrl,
+    this.onSignOut,
     required this.isLoadingDevices,
     required this.deviceLoadError,
   });
@@ -15,6 +16,7 @@ class MapHeader extends StatelessWidget {
   final String? socketError;
   final int vehicleCount;
   final String socketUrl;
+  final VoidCallback? onSignOut;
   final bool isLoadingDevices;
   final String? deviceLoadError;
 
@@ -96,6 +98,12 @@ class MapHeader extends StatelessWidget {
               ],
             ),
           ),
+          if (onSignOut != null)
+            IconButton(
+              tooltip: 'Sign out',
+              onPressed: onSignOut,
+              icon: const Icon(Icons.logout),
+            ),
         ],
       ),
     );

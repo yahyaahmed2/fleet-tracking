@@ -6,8 +6,10 @@ import '../models/geofence_event_model.dart';
 import '../models/telemetry_update_model.dart';
 
 abstract class TrackerSocketDataSource {
-  factory TrackerSocketDataSource({required String socketUrl}) =
-      TrackerSocketDataSourceImpl;
+  factory TrackerSocketDataSource({
+    required String socketUrl,
+    required String token,
+  }) = TrackerSocketDataSourceImpl;
 
   void connect({
     required void Function(TelemetryUpdateModel update) onTelemetry,
@@ -21,9 +23,10 @@ abstract class TrackerSocketDataSource {
 }
 
 class TrackerSocketDataSourceImpl implements TrackerSocketDataSource {
-  TrackerSocketDataSourceImpl({required this._socketUrl});
+  TrackerSocketDataSourceImpl({required this._socketUrl, required this._token});
 
   final String _socketUrl;
+  final String _token;
   socket_io.Socket? _socket;
 
   @override
@@ -38,6 +41,7 @@ class TrackerSocketDataSourceImpl implements TrackerSocketDataSource {
       'transports': ['websocket'],
       'autoConnect': false,
       'reconnection': true,
+      'auth': {'token': _token},
     });
     _socket = socket;
     socket.onConnect(
