@@ -16,6 +16,7 @@ class LiveOverlays extends StatelessWidget {
     super.key,
     required this.state,
     required this.socketUrl,
+    this.showGeofenceButton = true,
     this.onSignOut,
     required this.searchController,
     required this.onManageGeofences,
@@ -35,6 +36,7 @@ class LiveOverlays extends StatelessWidget {
 
   final FleetMapState state;
   final String socketUrl;
+  final bool showGeofenceButton;
   final VoidCallback? onSignOut;
   final TextEditingController searchController;
   final VoidCallback onManageGeofences;
@@ -59,20 +61,21 @@ class LiveOverlays extends StatelessWidget {
 
     return Stack(
       children: [
-        SafeArea(
-          child: Align(
-            alignment: Alignment.topRight,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 78, right: 16),
-              child: FloatingActionButton.small(
-                heroTag: 'manage-geofences',
-                tooltip: 'Manage geofences',
-                onPressed: onManageGeofences,
-                child: const Icon(Icons.fence),
+        if (showGeofenceButton)
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topRight,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 78, right: 16),
+                child: FloatingActionButton.small(
+                  heroTag: 'manage-geofences',
+                  tooltip: 'Manage geofences',
+                  onPressed: onManageGeofences,
+                  child: const Icon(Icons.fence),
+                ),
               ),
             ),
           ),
-        ),
         SafeArea(
           child: Align(
             alignment: Alignment.topCenter,

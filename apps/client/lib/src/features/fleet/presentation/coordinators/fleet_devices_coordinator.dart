@@ -45,28 +45,36 @@ class FleetDevicesCoordinator {
   Future<void> loadDevices({bool initial = false}) async {
     if (_isClosed()) return;
     if (!initial) {
-      _emitState(_readState().copyWith(
-        isLoadingDevices: true,
-        clearDeviceLoadError: true,
-      ));
+      _emitState(
+        _readState().copyWith(
+          isLoadingDevices: true,
+          clearDeviceLoadError: true,
+        ),
+      );
     }
     final result = await _fetchDevices();
     if (_isClosed()) return;
     result.fold(
-      (failure) => _emitState(_readState().copyWith(
-        isLoadingDevices: false,
-        deviceLoadError: failure.message,
-      )),
+      (failure) => _emitState(
+        _readState().copyWith(
+          isLoadingDevices: false,
+          deviceLoadError: failure.message,
+        ),
+      ),
       (devices) {
-        final vehicles = Map<String, VehicleTelemetry>.of(_readState().vehicles);
+        final vehicles = Map<String, VehicleTelemetry>.of(
+          _readState().vehicles,
+        );
         for (final device in devices) {
           vehicles.putIfAbsent(device.id, () => _fromDevice(device));
         }
-        _emitState(_readState().copyWith(
-          vehicles: vehicles,
-          isLoadingDevices: false,
-          clearDeviceLoadError: true,
-        ));
+        _emitState(
+          _readState().copyWith(
+            vehicles: vehicles,
+            isLoadingDevices: false,
+            clearDeviceLoadError: true,
+          ),
+        );
       },
     );
   }
@@ -76,7 +84,9 @@ class FleetDevicesCoordinator {
   }
 
   void stopFollowing() {
-    if (!_isClosed()) _emitState(_readState().copyWith(clearFollowDeviceId: true));
+    if (!_isClosed()) {
+      _emitState(_readState().copyWith(clearFollowDeviceId: true));
+    }
   }
 
   void _onTelemetry(TelemetryUpdate update) {
@@ -93,26 +103,35 @@ class FleetDevicesCoordinator {
       battery: update.battery,
       lastSeenAt: update.recordedAt,
     );
-    _emitState(current.copyWith(
-      vehicles: vehicles,
-      lastUpdate: DateTime.now(),
-      lastTelemetryDeviceId: update.deviceId,
-      clearSocketError: true,
-    ));
+    _emitState(
+      current.copyWith(
+        vehicles: vehicles,
+        lastUpdate: DateTime.now(),
+        lastTelemetryDeviceId: update.deviceId,
+        clearSocketError: true,
+      ),
+    );
   }
 
   void _onGeofenceAlert(GeofenceEvent event) {
     if (_isClosed()) return;
-    final recent = [event, ..._readState().recentGeofenceAlerts].take(20).toList();
-    _emitState(_readState().copyWith(
-      recentGeofenceAlerts: recent,
-      lastGeofenceAlert: event,
-      clearSocketError: true,
-    ));
+    final recent = [
+      event,
+      ..._readState().recentGeofenceAlerts,
+    ].take(20).toList();
+    _emitState(
+      _readState().copyWith(
+        recentGeofenceAlerts: recent,
+        lastGeofenceAlert: event,
+        clearSocketError: true,
+      ),
+    );
   }
 
   void _onConnectionStatus(TrackerConnectionStatus status) {
-    if (!_isClosed()) _emitState(_readState().copyWith(connectionStatus: status));
+    if (!_isClosed()) {
+      _emitState(_readState().copyWith(connectionStatus: status));
+    }
   }
 
   VehicleTelemetry _fromDevice(FleetDevice device) => VehicleTelemetry(

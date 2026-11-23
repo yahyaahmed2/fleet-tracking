@@ -1,6 +1,6 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
+import '../../domain/entities/auth_failure.dart';
 import '../../domain/entities/auth_session.dart';
 import '../../domain/repositories/auth_repository.dart';
 
@@ -53,14 +53,8 @@ class _AuthPageState extends State<AuthPage> {
               password: _passwordController.text,
             );
       if (mounted) widget.onAuthenticated(session);
-    } on DioException catch (error) {
-      final response = error.response?.data;
-      final responseMessage = response is Map ? response['error'] : null;
-      setState(() {
-        _errorMessage = responseMessage is String
-            ? responseMessage
-            : 'Could not reach the tracker service.';
-      });
+    } on AuthFailure catch (error) {
+      setState(() => _errorMessage = error.message);
     } catch (error) {
       setState(() => _errorMessage = 'Authentication failed: $error');
     } finally {

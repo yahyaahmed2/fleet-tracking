@@ -1,19 +1,21 @@
 import 'dart:async';
-import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../../domain/entities/vehicle_telemetry.dart';
 import '../controllers/fleet_map_page_controller.dart';
 import '../cubit/fleet_map_cubit.dart';
 import '../cubit/fleet_map_state.dart';
+import '../models/fleet_workspace.dart';
+import '../utils/vehicle_marker_icon.dart';
+import '../widgets/fleet_desktop_navigation.dart';
 import '../widgets/fleet_map_canvas.dart';
 import '../widgets/fleet_map_state_listeners.dart';
 import '../widgets/live_overlays.dart';
 import '../widgets/playback_overlay.dart';
+import '../widgets/playback_workspace.dart';
 
 class FleetMapPage extends StatefulWidget {
   const FleetMapPage({super.key, required this.socketUrl, this.onSignOut});
@@ -31,6 +33,7 @@ class _FleetMapPageState extends State<FleetMapPage>
   Future<BitmapDescriptor>? _vehicleIconFuture;
   BitmapDescriptor? _vehicleIcon;
   double? _vehicleIconPixelRatio;
+  FleetWorkspace _workspace = FleetWorkspace.liveMap;
 
   @override
   void initState() {
@@ -51,7 +54,7 @@ class _FleetMapPageState extends State<FleetMapPage>
     if (_vehicleIconPixelRatio == pixelRatio) return;
     _vehicleIconPixelRatio = pixelRatio;
     _vehicleIcon = null;
-    _vehicleIconFuture = _createVehicleIcon(pixelRatio).then((icon) {
+    _vehicleIconFuture = VehicleMarkerIcon.create(pixelRatio).then((icon) {
       _vehicleIcon = icon;
       return icon;
     });
@@ -66,139 +69,181 @@ class _FleetMapPageState extends State<FleetMapPage>
     },
   );
 
-  Widget _buildPage(BuildContext context, BitmapDescriptor? vehicleIcon) =>
-      FleetMapStateListeners(
-        onVehiclesChanged: (state) =>
-            _controller.markerAnimator.seed(state.filteredVehicles),
-        onGeofenceAlert: (state) =>
-            _controller.handleGeofenceAlert(context, state),
-        onPlaybackChanged: _controller.handlePlayback,
-        onTelemetryChanged: _controller.handleTelemetry,
-        child: BlocBuilder<FleetMapCubit, FleetMapState>(
-          builder: (context, state) => AnimatedBuilder(
-            animation: _controller.drawingController,
-            builder: (context, _) => Scaffold(
-              body: Stack(
-                children: [
-                  AnimatedBuilder(
-                    animation: _controller.markerAnimator,
-                    builder: (context, _) => FleetMapCanvas(
-                      state: state,
-                      markerPositions: _controller.markerAnimator.positions,
-                      markerRotations: _controller.markerAnimator.rotations,
-                      vehicleIcon: vehicleIcon,
-                      drawingMode: _controller.drawingController.mode,
-                      polygonDraft: _controller.drawingController.polygonPoints,
-                      onTap: (location) =>
-                          _controller.onMapTap(context, location),
-                      onVehicleTap: (vehicle) =>
-                          unawaited(_controller.focusVehicle(context, vehicle)),
-                      onMapCreated: (controller) =>
-                          _controller.onMapCreated(controller, state),
-                    ),
+  Widget _buildPage(
+    BuildContext context,
+    BitmapDescriptor? vehicleIcon,
+  ) => FleetMapStateListeners(
+    onVehiclesChanged: (state) =>
+        _controller.markerAnimator.seed(state.filteredVehicles),
+    onGeofenceAlert: (state) => _controller.handleGeofenceAlert(context, state),
+    onPlaybackChanged: _controller.handlePlayback,
+    onTelemetryChanged: _controller.handleTelemetry,
+    child: BlocBuilder<FleetMapCubit, FleetMapState>(
+      builder: (context, state) => AnimatedBuilder(
+        animation: _controller.drawingController,
+        builder: (context, _) {
+          final isWide = MediaQuery.sizeOf(context).width >= 900;
+          return Scaffold(
+            body: Row(
+              children: [
+                if (isWide)
+                  FleetDesktopNavigation(
+                    workspace: _workspace,
+                    onSelectWorkspace: (workspace) =>
+                        _selectWorkspace(context, workspace, state),
+                    onManageGeofences: () => _openGeofences(context, state),
                   ),
-                  if (state.historyPlaybackDeviceId != null)
-                    PlaybackOverlay(state: state)
-                  else
-                    LiveOverlays(
-                      state: state,
-                      socketUrl: widget.socketUrl,
-                      onSignOut: widget.onSignOut,
-                      searchController: _controller.searchController,
-                      onManageGeofences: () => unawaited(
-                        _controller.geofenceActions.openManager(
-                          context,
-                          _controller.drawingController,
+                Expanded(
+                  child: Stack(
+                    children: [
+                      AnimatedBuilder(
+                        animation: _controller.markerAnimator,
+                        builder: (context, _) => FleetMapCanvas(
+                          state: state,
+                          markerPositions: _controller.markerAnimator.positions,
+                          markerRotations: _controller.markerAnimator.rotations,
+                          vehicleIcon: vehicleIcon,
+                          drawingMode: _controller.drawingController.mode,
+                          polygonDraft:
+                              _controller.drawingController.polygonPoints,
+                          onTap: (location) =>
+                              _controller.onMapTap(context, location),
+                          onVehicleTap: (vehicle) => unawaited(
+                            _controller.focusVehicle(context, vehicle),
+                          ),
+                          onMapCreated: (controller) =>
+                              _controller.onMapCreated(controller, state),
                         ),
                       ),
-                      onVehicleTap: (vehicle) =>
-                          unawaited(_controller.focusVehicle(context, vehicle)),
-                      onAddVehicle: () =>
-                          unawaited(_controller.addVehicle(context)),
-                      onRetry: () => unawaited(
-                        context.read<FleetMapCubit>().loadDevices(),
-                      ),
-                      onSearchChanged: (query) =>
-                          context.read<FleetMapCubit>().setSearchQuery(query),
-                      onStopFollowing: () =>
-                          context.read<FleetMapCubit>().stopFollowing(),
-                      onHistoryDaySelected: (day) =>
-                          context.read<FleetMapCubit>().selectHistoryDay(day),
-                      onPlayHistory: (selectedVehicle) async {
-                        final selectedDay = state.selectedHistoryDay;
-                        if (selectedDay == null) return;
-                        await context.read<FleetMapCubit>().loadHistory(
-                          selectedVehicle,
-                          day: selectedDay,
+                      if (state.historyPlaybackDeviceId != null)
+                        PlaybackOverlay(state: state)
+                      else if (_workspace == FleetWorkspace.playback)
+                        PlaybackWorkspace(
+                          state: state,
+                          onVehicleTap: (vehicle) => unawaited(
+                            _controller.focusVehicle(context, vehicle),
+                          ),
+                          onDaySelected: (day) => context
+                              .read<FleetMapCubit>()
+                              .selectHistoryDay(day),
+                          onPlayHistory: (vehicle) =>
+                              _playHistory(context, vehicle, state),
+                        )
+                      else
+                        LiveOverlays(
+                          state: state,
+                          socketUrl: widget.socketUrl,
+                          onSignOut: widget.onSignOut,
+                          searchController: _controller.searchController,
+                          showGeofenceButton: !isWide,
+                          onManageGeofences: () =>
+                              _openGeofences(context, state),
+                          onVehicleTap: (vehicle) => unawaited(
+                            _controller.focusVehicle(context, vehicle),
+                          ),
+                          onAddVehicle: () =>
+                              unawaited(_controller.addVehicle(context)),
+                          onRetry: () => unawaited(
+                            context.read<FleetMapCubit>().loadDevices(),
+                          ),
+                          onSearchChanged: (query) => context
+                              .read<FleetMapCubit>()
+                              .setSearchQuery(query),
+                          onStopFollowing: () =>
+                              context.read<FleetMapCubit>().stopFollowing(),
+                          onHistoryDaySelected: (day) => context
+                              .read<FleetMapCubit>()
+                              .selectHistoryDay(day),
+                          onPlayHistory: (vehicle) =>
+                              _playHistory(context, vehicle, state),
+                          drawingMode: _controller.drawingController.mode,
+                          polygonPointCount:
+                              _controller.drawingController.polygonPointCount,
+                          onUndoDrawing: _controller.drawingController.undo,
+                          onCancelDrawing: _controller.drawingController.cancel,
+                          onFinishPolygon: () =>
+                              _controller.finishPolygonDrawing(context),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            bottomNavigationBar: isWide
+                ? null
+                : NavigationBar(
+                    selectedIndex: _workspace == FleetWorkspace.liveMap ? 0 : 1,
+                    onDestinationSelected: (index) {
+                      if (index == 2) {
+                        _openGeofences(context, state);
+                      } else {
+                        _selectWorkspace(
+                          context,
+                          index == 0
+                              ? FleetWorkspace.liveMap
+                              : FleetWorkspace.playback,
+                          state,
                         );
-                      },
-                      drawingMode: _controller.drawingController.mode,
-                      polygonPointCount:
-                          _controller.drawingController.polygonPointCount,
-                      onUndoDrawing: _controller.drawingController.undo,
-                      onCancelDrawing: _controller.drawingController.cancel,
-                      onFinishPolygon: () =>
-                          _controller.finishPolygonDrawing(context),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
+                      }
+                    },
+                    destinations: const [
+                      NavigationDestination(
+                        icon: Icon(Icons.map_outlined),
+                        selectedIcon: Icon(Icons.map),
+                        label: 'Live map',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.history),
+                        label: 'Playback',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.fence_outlined),
+                        label: 'Geofences',
+                      ),
+                    ],
+                  ),
+          );
+        },
+      ),
+    ),
+  );
 
-  static Future<BitmapDescriptor> _createVehicleIcon(
-    double devicePixelRatio,
-  ) async {
-    const logicalSize = 44.0;
-    final pictureInfo = await vg.loadPicture(
-      const SvgAssetLoader('assets/car.svg'),
-      null,
+  void _selectWorkspace(
+    BuildContext context,
+    FleetWorkspace workspace,
+    FleetMapState state,
+  ) {
+    if (state.historyPlaybackDeviceId != null &&
+        workspace == FleetWorkspace.liveMap) {
+      context.read<FleetMapCubit>().exitHistoryPlayback();
+    }
+    setState(() => _workspace = workspace);
+  }
+
+  void _openGeofences(BuildContext context, FleetMapState state) {
+    if (state.historyPlaybackDeviceId != null) {
+      context.read<FleetMapCubit>().exitHistoryPlayback();
+    }
+    setState(() => _workspace = FleetWorkspace.liveMap);
+    unawaited(
+      _controller.geofenceActions.openManager(
+        context,
+        _controller.drawingController,
+      ),
     );
-    try {
-      final scale = math.min(
-        logicalSize / pictureInfo.size.width,
-        logicalSize / pictureInfo.size.height,
-      );
-      final renderedWidth = pictureInfo.size.width * scale;
-      final renderedHeight = pictureInfo.size.height * scale;
-      final recorder = ui.PictureRecorder();
-      ui.Canvas(recorder)
-        ..scale(devicePixelRatio)
-        ..translate(
-          (logicalSize - renderedWidth) / 2,
-          (logicalSize - renderedHeight) / 2,
-        )
-        ..scale(scale)
-        ..drawPicture(pictureInfo.picture);
-      final picture = recorder.endRecording();
-      try {
-        final image = await picture.toImage(
-          (logicalSize * devicePixelRatio).round(),
-          (logicalSize * devicePixelRatio).round(),
-        );
-        try {
-          final byteData = await image.toByteData(
-            format: ui.ImageByteFormat.png,
-          );
-          if (byteData == null) {
-            throw StateError('Unable to encode the vehicle SVG as PNG.');
-          }
-          return BitmapDescriptor.bytes(
-            byteData.buffer.asUint8List(
-              byteData.offsetInBytes,
-              byteData.lengthInBytes,
-            ),
-            imagePixelRatio: devicePixelRatio,
-          );
-        } finally {
-          image.dispose();
-        }
-      } finally {
-        picture.dispose();
-      }
-    } finally {
-      pictureInfo.picture.dispose();
+  }
+
+  Future<void> _playHistory(
+    BuildContext context,
+    VehicleTelemetry vehicle,
+    FleetMapState state,
+  ) async {
+    final cubit = context.read<FleetMapCubit>();
+    final selectedDay = state.selectedHistoryDay;
+    if (selectedDay == null) return;
+    await cubit.loadHistory(vehicle, day: selectedDay);
+    if (mounted && cubit.state.historyPlaybackDeviceId != null) {
+      setState(() => _workspace = FleetWorkspace.playback);
     }
   }
 }

@@ -1,0 +1,1 @@
+enum FleetWorkspace { liveMap, playback }

@@ -107,21 +107,9 @@ class FleetMapPageController {
         unawaited(cameraController.followPlayback(state));
       }
     } else if (previousDeviceId != null && deviceId == null) {
-      final vehicle = state.vehicle(
-        state.followDeviceId ?? state.selectedDeviceId,
-      );
-      if (vehicle != null) {
-        unawaited(
-          cameraController.moveTo(_toLatLng(vehicle.position), zoom: 15),
-        );
-      }
+      _moveToFocusedVehicle(state);
     } else if (state.followDeviceId != null) {
-      final vehicle = state.vehicle(state.followDeviceId);
-      if (vehicle != null) {
-        unawaited(
-          cameraController.moveTo(_toLatLng(vehicle.position), zoom: 15),
-        );
-      }
+      _moveToFocusedVehicle(state);
     }
   }
 
@@ -159,20 +147,22 @@ class FleetMapPageController {
     await cameraController.moveTo(_toLatLng(vehicle.position), zoom: 15);
   }
 
+  void _moveToFocusedVehicle(FleetMapState state) {
+    final vehicle = state.vehicle(
+      state.followDeviceId ?? state.selectedDeviceId,
+    );
+    if (vehicle != null) {
+      unawaited(cameraController.moveTo(_toLatLng(vehicle.position), zoom: 15));
+    }
+  }
+
   void onMapCreated(GoogleMapController controller, FleetMapState state) {
     cameraController.attach(controller);
     if (state.historyPlaybackDeviceId != null &&
         state.historyPoints.isNotEmpty) {
       unawaited(cameraController.fitPlayback(state));
     } else if (state.historyPlaybackDeviceId == null) {
-      final vehicle = state.vehicle(
-        state.followDeviceId ?? state.selectedDeviceId,
-      );
-      if (vehicle != null) {
-        unawaited(
-          cameraController.moveTo(_toLatLng(vehicle.position), zoom: 15),
-        );
-      }
+      _moveToFocusedVehicle(state);
     }
   }
 

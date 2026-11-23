@@ -101,11 +101,11 @@ class FleetPanel extends StatelessWidget {
                 fillColor: Colors.white,
                 contentPadding: const EdgeInsets.symmetric(vertical: 8),
                 border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(12),
                   borderSide: const BorderSide(color: Color(0xFFDCE2DE)),
                 ),
                 enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(12),
                   borderSide: const BorderSide(color: Color(0xFFDCE2DE)),
                 ),
               ),

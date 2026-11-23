@@ -4,6 +4,28 @@ import '../../domain/entities/fleet_geofence.dart';
 import '../models/geofence_drawing_draft.dart';
 
 abstract final class GeofenceDialogs {
+  static String? _validateName(String? value) =>
+      value == null || value.trim().isEmpty ? 'Enter a name' : null;
+
+  static List<Widget> _dialogActions({
+    required VoidCallback onCancel,
+    required VoidCallback onSubmit,
+    required String submitLabel,
+  }) => [
+    TextButton(onPressed: onCancel, child: const Text('Cancel')),
+    FilledButton(onPressed: onSubmit, child: Text(submitLabel)),
+  ];
+
+  static void _submitForm<T>(
+    BuildContext context,
+    GlobalKey<FormState> formKey,
+    T Function() result,
+  ) {
+    if (!formKey.currentState!.validate()) return;
+    formKey.currentState!.save();
+    Navigator.pop(context, result());
+  }
+
   static Future<CircleGeofenceDraft?> showCircleDetails(
     BuildContext context, {
     String initialName = '',
@@ -26,9 +48,7 @@ abstract final class GeofenceDialogs {
                 autofocus: true,
                 decoration: const InputDecoration(labelText: 'Name'),
                 onSaved: (value) => name = value!.trim(),
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Enter a name'
-                    : null,
+                validator: _validateName,
               ),
               TextFormField(
                 initialValue: initialRadiusMeters.toStringAsFixed(0),
@@ -47,23 +67,15 @@ abstract final class GeofenceDialogs {
             ],
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+        actions: _dialogActions(
+          onCancel: () => Navigator.pop(context),
+          onSubmit: () => _submitForm(
+            context,
+            formKey,
+            () => CircleGeofenceDraft(name: name, radiusMeters: radiusMeters),
           ),
-          FilledButton(
-            onPressed: () {
-              if (!formKey.currentState!.validate()) return;
-              formKey.currentState!.save();
-              Navigator.pop(
-                context,
-                CircleGeofenceDraft(name: name, radiusMeters: radiusMeters),
-              );
-            },
-            child: const Text('Place on map'),
-          ),
-        ],
+          submitLabel: 'Place on map',
+        ),
       ),
     );
   }
@@ -86,30 +98,17 @@ abstract final class GeofenceDialogs {
             autofocus: true,
             decoration: const InputDecoration(labelText: 'Name'),
             onSaved: (value) => name = value!.trim(),
-            validator: (value) =>
-                value == null || value.trim().isEmpty ? 'Enter a name' : null,
+            validator: _validateName,
             onFieldSubmitted: (_) {
-              if (formKey.currentState!.validate()) {
-                formKey.currentState!.save();
-                Navigator.pop(context, name);
-              }
+              _submitForm(context, formKey, () => name);
             },
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (!formKey.currentState!.validate()) return;
-              formKey.currentState!.save();
-              Navigator.pop(context, name);
-            },
-            child: const Text('Save'),
-          ),
-        ],
+        actions: _dialogActions(
+          onCancel: () => Navigator.pop(context),
+          onSubmit: () => _submitForm(context, formKey, () => name),
+          submitLabel: 'Save',
+        ),
       ),
     );
   }

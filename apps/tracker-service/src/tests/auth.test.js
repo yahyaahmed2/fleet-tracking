@@ -13,24 +13,9 @@ import { UserModel } from "../models/user.model.js";
 import { DeviceInviteModel } from "../models/device-invite.model.js";
 import { DeviceModel } from "../models/device.model.js";
 import { registerUser } from "../services/auth.service.js";
+import { makeResponse } from "./test-utils.js";
 
 process.env.JWT_SECRET = "test-only-secret-with-at-least-32-bytes";
-
-function makeResponse() {
-    let statusCode = 200;
-    let body;
-    const response = {
-        status(code) {
-            statusCode = code;
-            return this;
-        },
-        json(value) {
-            body = value;
-            return this;
-        }
-    };
-    return { response, get statusCode() { return statusCode; }, get body() { return body; } };
-}
 
 test("hashes passwords and verifies only the matching password", async () => {
     const passwordHash = await hashPassword("private-password");
@@ -45,7 +30,10 @@ test("signs access tokens and rejects tampered or malformed tokens", () => {
         id: "user-1",
         email: "driver@example.com"
     });
-    assert.equal(verifyAccessToken(`${token.slice(0, -1)}x`), undefined);
+    const parts = token.split(".");
+    const signature = parts[2];
+    parts[2] = `${signature.slice(0, -1)}${signature.at(-1) === "x" ? "y" : "x"}`;
+    assert.equal(verifyAccessToken(parts.join(".")), undefined);
     assert.equal(verifyAccessToken("not-a-token"), undefined);
 });
 

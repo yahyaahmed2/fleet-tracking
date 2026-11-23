@@ -201,6 +201,27 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
+  testWidgets('shows the desktop workspace navigation on wide screens', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: _fleetMap(_FakeFleetRepository(() async => Right([_device()]))),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('WORKSPACE'), findsOneWidget);
+    expect(find.text('Live map'), findsOneWidget);
+    expect(find.text('Playback'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  });
+
   testWidgets('shows a retry action when device loading fails', (tester) async {
     var attempts = 0;
     await tester.pumpWidget(
@@ -427,6 +448,42 @@ void main() {
     );
   });
 
+  testWidgets('playback workspace selects a vehicle and starts its history', (
+    tester,
+  ) async {
+    final repository = _FakeFleetRepository(
+      () async => Right([_device()]),
+      historyDays: [DateTime.utc(2026, 11, 10)],
+      history: [
+        FleetHistoryPoint(
+          latitude: 30.04,
+          longitude: 31.23,
+          recordedAt: DateTime.utc(2026, 11, 10),
+        ),
+        FleetHistoryPoint(
+          latitude: 30.05,
+          longitude: 31.24,
+          recordedAt: DateTime.utc(2026, 11, 10, 0, 1),
+        ),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp(home: _fleetMap(repository)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Playback'));
+    await tester.pumpAndSettle();
+    expect(find.text('Review a vehicle route history'), findsOneWidget);
+
+    await tester.tap(find.text('Truck 01'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Play selected day'), findsOneWidget);
+    await tester.tap(find.byTooltip('Play selected day'));
+    await tester.pumpAndSettle();
+
+    expect(repository.historyRequests, 1);
+    expect(find.byType(Slider), findsOneWidget);
+  });
+
   testWidgets('history playback returns to live tracking when it finishes', (
     tester,
   ) async {
@@ -498,7 +555,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Manage geofences'));
     await tester.pumpAndSettle();
-    expect(find.text('Geofences'), findsOneWidget);
+    expect(find.text('Geofences'), findsNWidgets(2));
     expect(find.text('Depot'), findsOneWidget);
     expect(find.text('Yard'), findsOneWidget);
     expect(find.text('Draw circle'), findsOneWidget);

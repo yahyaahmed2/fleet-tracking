@@ -3,8 +3,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../domain/entities/fleet_history_point.dart';
 
 abstract final class HistoryPlayback {
-
-    static Duration playbackDurationFor(List<FleetHistoryPoint> points) {
+  static Duration playbackDurationFor(List<FleetHistoryPoint> points) {
     if (points.isEmpty) return Duration.zero;
     final start = points.first.recordedAt;
     final end = points.last.recordedAt;
@@ -16,7 +15,6 @@ abstract final class HistoryPlayback {
     }
     return const Duration(seconds: 1);
   }
-
 
   static LatLng positionAt({
     required List<FleetHistoryPoint> points,
@@ -51,9 +49,10 @@ abstract final class HistoryPlayback {
         ),
       );
     }
-    final index = _pointOffsetAt(points, progress)
-        .round()
-        .clamp(0, points.length - 1);
+    final index = _pointOffsetAt(
+      points,
+      progress,
+    ).round().clamp(0, points.length - 1);
     return points[index].recordedAt;
   }
 

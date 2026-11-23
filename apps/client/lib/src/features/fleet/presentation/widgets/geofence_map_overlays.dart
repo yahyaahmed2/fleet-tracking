@@ -10,6 +10,9 @@ abstract final class GeofenceMapOverlays {
   static LatLng toLatLng(GeoPoint point) =>
       LatLng(point.latitude, point.longitude);
 
+  static Color _geofenceColor(bool active) =>
+      active ? const Color(0xFF167D72) : const Color(0xFF66716E);
+
   static Set<Marker> eventMarkers(List<GeofenceEvent> events) => events.map((
     event,
   ) {
@@ -57,14 +60,8 @@ abstract final class GeofenceMapOverlays {
           circleId: CircleId('geofence-${geofence.id}'),
           center: toLatLng(geofence.center!),
           radius: geofence.radiusMeters!,
-          fillColor:
-              (geofence.active
-                      ? const Color(0xFF167D72)
-                      : const Color(0xFF66716E))
-                  .withValues(alpha: 0.14),
-          strokeColor: geofence.active
-              ? const Color(0xFF167D72)
-              : const Color(0xFF66716E),
+          fillColor: _geofenceColor(geofence.active).withValues(alpha: 0.14),
+          strokeColor: _geofenceColor(geofence.active),
           strokeWidth: 2,
         ),
       )
@@ -80,14 +77,8 @@ abstract final class GeofenceMapOverlays {
         (geofence) => Polygon(
           polygonId: PolygonId('geofence-${geofence.id}'),
           points: geofence.vertices.map(toLatLng).toList(),
-          fillColor:
-              (geofence.active
-                      ? const Color(0xFF167D72)
-                      : const Color(0xFF66716E))
-                  .withValues(alpha: 0.14),
-          strokeColor: geofence.active
-              ? const Color(0xFF167D72)
-              : const Color(0xFF66716E),
+          fillColor: _geofenceColor(geofence.active).withValues(alpha: 0.14),
+          strokeColor: _geofenceColor(geofence.active),
           strokeWidth: 2,
         ),
       )

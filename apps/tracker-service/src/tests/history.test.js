@@ -3,21 +3,7 @@ import test from "node:test";
 import { buildTelemetryHistoryDaysPipeline, buildTelemetryHistoryFilter } from "../services/telemetry.service.js";
 import { createHistoryDaysHandler, createHistoryHandler } from "../controllers/history.controller.js";
 import { parseHistoryParams } from "../utils/historyParams.js";
-function makeResponse() {
-    let statusCode = 200;
-    let body;
-    const response = {
-        status(code) {
-            statusCode = code;
-            return this;
-        },
-        json(value) {
-            body = value;
-            return this;
-        }
-    };
-    return { response, get statusCode() { return statusCode; }, get body() { return body; } };
-}
+import { makeResponse } from "./test-utils.js";
 test("accepts a range up to 24 hours and applies pagination defaults", () => {
     const params = parseHistoryParams({
         from: "2026-11-08T00:00:00.000Z",
