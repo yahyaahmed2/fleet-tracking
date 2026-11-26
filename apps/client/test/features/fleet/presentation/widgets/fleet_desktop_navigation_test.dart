@@ -11,6 +11,7 @@ void main() {
     tester,
   ) async {
     VehicleTelemetry? selectedVehicle;
+    var signedOut = false;
     final vehicle = VehicleTelemetry(
       deviceId: 'TRK-0001',
       name: 'Truck 0001',
@@ -28,6 +29,7 @@ void main() {
                 workspace: FleetWorkspace.liveMap,
                 onSelectWorkspace: (_) {},
                 onManageGeofences: () {},
+                onSignOut: () => signedOut = true,
                 devicesPanel: FleetPanel(
                   vehicles: [vehicle],
                   searchQuery: '',
@@ -60,5 +62,9 @@ void main() {
     await tester.tap(find.text('Truck 0001'));
 
     expect(selectedVehicle, vehicle);
+
+    await tester.tap(find.text('Sign out'));
+
+    expect(signedOut, isTrue);
   });
 }

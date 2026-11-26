@@ -113,6 +113,7 @@ class _FleetMapPageState extends State<FleetMapPage>
                     onSelectWorkspace: (workspace) =>
                         _selectWorkspace(context, workspace, state),
                     onManageGeofences: () => _openGeofences(context, state),
+                    onSignOut: widget.onSignOut,
                     devicesPanel: devicesPanel,
                   ),
                 Expanded(
@@ -155,7 +156,7 @@ class _FleetMapPageState extends State<FleetMapPage>
                         LiveOverlays(
                           state: state,
                           socketUrl: widget.socketUrl,
-                          onSignOut: widget.onSignOut,
+                          onSignOut: isWide ? null : widget.onSignOut,
                           searchController: _controller.searchController,
                           showGeofenceButton: !isWide,
                           showFleetPanel: !isWide,

@@ -8,12 +8,14 @@ class FleetDesktopNavigation extends StatelessWidget {
     required this.workspace,
     required this.onSelectWorkspace,
     required this.onManageGeofences,
+    this.onSignOut,
     this.devicesPanel,
   });
 
   final FleetWorkspace workspace;
   final ValueChanged<FleetWorkspace> onSelectWorkspace;
   final VoidCallback onManageGeofences;
+  final VoidCallback? onSignOut;
   final Widget? devicesPanel;
 
   @override
@@ -126,6 +128,19 @@ class FleetDesktopNavigation extends StatelessWidget {
             ],
           ),
         ),
+        if (onSignOut != null) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: onSignOut,
+            icon: const Icon(Icons.logout, size: 18),
+            label: const Text('Sign out'),
+            style: OutlinedButton.styleFrom(
+              alignment: Alignment.centerLeft,
+              foregroundColor: const Color(0xFF66716E),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            ),
+          ),
+        ],
       ],
     ),
   );
