@@ -16,6 +16,7 @@ class FleetPanel extends StatelessWidget {
     required this.onVehicleTap,
     required this.onSearchChanged,
     required this.onAddVehicle,
+    this.isSidebar = false,
   });
 
   final List<VehicleTelemetry> vehicles;
@@ -29,34 +30,48 @@ class FleetPanel extends StatelessWidget {
   final ValueChanged<VehicleTelemetry> onVehicleTap;
   final ValueChanged<String> onSearchChanged;
   final VoidCallback onAddVehicle;
+  final bool isSidebar;
 
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.sizeOf(context).width;
+    final updateLabel = isLoadingDevices
+        ? 'Loading devices...'
+        : lastUpdate == null
+        ? 'Waiting for telemetry'
+        : 'Updated ${_timeAgo(lastUpdate!)}';
     return Container(
-      width: screenWidth > 680 ? 460 : screenWidth - 24,
-      height: 236,
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF9FAF7).withValues(alpha: 0.97),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x20000000),
-            blurRadius: 18,
-            offset: Offset(0, -3),
-          ),
-        ],
-      ),
+      width: isSidebar
+          ? double.infinity
+          : screenWidth > 680
+          ? 460
+          : screenWidth - 24,
+      height: isSidebar ? null : 236,
+      margin: isSidebar ? EdgeInsets.zero : const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      padding: isSidebar
+          ? const EdgeInsets.only(top: 14)
+          : const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      decoration: isSidebar
+          ? null
+          : BoxDecoration(
+              color: const Color(0xFFF9FAF7).withValues(alpha: 0.97),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x20000000),
+                  blurRadius: 18,
+                  offset: Offset(0, -3),
+                ),
+              ],
+            ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Vehicles',
+                  isSidebar ? 'Devices' : 'Vehicles',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                 ),
               ),
@@ -65,17 +80,23 @@ class FleetPanel extends StatelessWidget {
                 onPressed: onAddVehicle,
                 icon: const Icon(Icons.add_circle_outline),
               ),
-              Text(
-                isLoadingDevices
-                    ? 'Loading devices...'
-                    : lastUpdate == null
-                    ? 'Waiting for telemetry'
-                    : 'Updated ${_timeAgo(lastUpdate!)}',
+              if (!isSidebar)
+                Text(
+                  updateLabel,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: const Color(0xFF66716E)),
+                ),
+            ],
+          ),
+          if (isSidebar)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                updateLabel,
                 style: Theme.of(context).textTheme.bodySmall
                     ?.copyWith(color: const Color(0xFF66716E)),
               ),
-            ],
-          ),
+            ),
           const SizedBox(height: 8),
           SizedBox(
             height: 40,
@@ -200,9 +221,15 @@ class FleetPanel extends StatelessWidget {
             ),
             title: Text(
               vehicle.name ?? vehicle.deviceId,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
-            subtitle: Text('${vehicle.deviceId} | ${details.join(' | ')}'),
+            subtitle: Text(
+              '${vehicle.deviceId} | ${details.join(' | ')}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             trailing: const Icon(Icons.chevron_right, size: 20),
             onTap: () => onVehicleTap(vehicle),
           ),

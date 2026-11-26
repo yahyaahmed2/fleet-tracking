@@ -17,6 +17,7 @@ class LiveOverlays extends StatelessWidget {
     required this.state,
     required this.socketUrl,
     this.showGeofenceButton = true,
+    this.showFleetPanel = true,
     this.onSignOut,
     required this.searchController,
     required this.onManageGeofences,
@@ -37,6 +38,7 @@ class LiveOverlays extends StatelessWidget {
   final FleetMapState state;
   final String socketUrl;
   final bool showGeofenceButton;
+  final bool showFleetPanel;
   final VoidCallback? onSignOut;
   final TextEditingController searchController;
   final VoidCallback onManageGeofences;
@@ -90,24 +92,25 @@ class LiveOverlays extends StatelessWidget {
             ),
           ),
         ),
-        SafeArea(
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: FleetPanel(
-              vehicles: vehicles,
-              searchQuery: state.searchQuery,
-              searchController: searchController,
-              selectedDeviceId: state.selectedDeviceId,
-              lastUpdate: state.lastUpdate,
-              isLoadingDevices: state.isLoadingDevices,
-              deviceLoadError: state.deviceLoadError,
-              onRetry: onRetry,
-              onVehicleTap: onVehicleTap,
-              onSearchChanged: onSearchChanged,
-              onAddVehicle: onAddVehicle,
+        if (showFleetPanel)
+          SafeArea(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: FleetPanel(
+                vehicles: vehicles,
+                searchQuery: state.searchQuery,
+                searchController: searchController,
+                selectedDeviceId: state.selectedDeviceId,
+                lastUpdate: state.lastUpdate,
+                isLoadingDevices: state.isLoadingDevices,
+                deviceLoadError: state.deviceLoadError,
+                onRetry: onRetry,
+                onVehicleTap: onVehicleTap,
+                onSearchChanged: onSearchChanged,
+                onAddVehicle: onAddVehicle,
+              ),
             ),
           ),
-        ),
         if (state.followDeviceId != null)
           FollowControl(
             vehicleName: followedVehicle?.name ?? state.followDeviceId!,
