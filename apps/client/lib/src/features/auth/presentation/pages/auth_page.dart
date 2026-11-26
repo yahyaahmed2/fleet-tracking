@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../domain/entities/auth_failure.dart';
@@ -12,7 +14,7 @@ class AuthPage extends StatefulWidget {
   });
 
   final AuthRepository repository;
-  final ValueChanged<AuthSession> onAuthenticated;
+  final FutureOr<void> Function(AuthSession) onAuthenticated;
 
   @override
   State<AuthPage> createState() => _AuthPageState();
@@ -52,7 +54,7 @@ class _AuthPageState extends State<AuthPage> {
               email: _emailController.text.trim(),
               password: _passwordController.text,
             );
-      if (mounted) widget.onAuthenticated(session);
+      if (mounted) await widget.onAuthenticated(session);
     } on AuthFailure catch (error) {
       setState(() => _errorMessage = error.message);
     } catch (error) {
