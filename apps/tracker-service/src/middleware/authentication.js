@@ -28,6 +28,14 @@ export function createAuthenticationMiddleware(verifyToken = verifyAccessToken) 
 
 export const authenticate = createAuthenticationMiddleware();
 
+export function requireAdmin(request, response, next) {
+    if (request.user?.role !== "admin") {
+        response.status(403).json({ error: "Administrator access is required." });
+        return;
+    }
+    next();
+}
+
 export async function requireOwnedDevice(request, response, next) {
     try {
         const device = await DeviceModel.findOne({

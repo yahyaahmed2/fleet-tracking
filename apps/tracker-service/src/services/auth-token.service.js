@@ -29,6 +29,7 @@ export function createAccessToken(user) {
     const payload = encode({
         sub: user.id,
         email: user.email,
+        role: user.role,
         iat: now,
         exp: now + TOKEN_LIFETIME_SECONDS
     });
@@ -72,9 +73,10 @@ export function verifyAccessToken(token) {
         payload.sub.length === 0 ||
         typeof payload.email !== "string" ||
         payload.email.length === 0 ||
+        !["user", "admin"].includes(payload.role) ||
         !Number.isInteger(payload.exp) ||
         payload.exp <= Math.floor(Date.now() / 1000)) {
         return undefined;
     }
-    return { id: payload.sub, email: payload.email };
+    return { id: payload.sub, email: payload.email, role: payload.role };
 }

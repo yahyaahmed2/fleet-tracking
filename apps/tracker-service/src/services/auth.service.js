@@ -63,7 +63,11 @@ async function applyConfiguredDeviceOwnership(user) {
 }
 
 function sessionFor(user) {
-    const sessionUser = { id: user._id.toString(), email: user.email };
+    const sessionUser = {
+        id: user._id.toString(),
+        email: user.email,
+        role: user.role ?? "user"
+    };
     return { token: createAccessToken(sessionUser), user: sessionUser };
 }
 
@@ -76,6 +80,7 @@ export async function registerUser(email, password, invitationCode) {
     const user = await UserModel.create({
         email,
         passwordHash: await hashPassword(password),
+        role: "user",
         deviceIds
     });
     if (invitationCode !== undefined) {
