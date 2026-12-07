@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:either_dart/either.dart';
 import 'package:client/main.dart';
 import 'package:client/src/core/errors/failure.dart';
+import 'package:client/src/features/fleet/data/models/admin_user_model.dart';
 import 'package:client/src/features/fleet/domain/entities/fleet_device.dart';
 import 'package:client/src/features/fleet/domain/entities/fleet_geofence.dart';
 import 'package:client/src/features/fleet/domain/entities/fleet_history_point.dart';
@@ -166,6 +167,12 @@ Widget _fleetMap(_FakeFleetRepository repository) => BlocProvider(
   child: FleetMapPage(
     socketUrl: 'http://localhost:3000',
     loadUsers: () async => [],
+    createUser: ({required email, required password}) async => AdminUserModel(
+      id: 'user-id',
+      email: email,
+      role: 'user',
+      createdAt: DateTime.utc(2026, 12, 3),
+    ),
   ),
 );
 

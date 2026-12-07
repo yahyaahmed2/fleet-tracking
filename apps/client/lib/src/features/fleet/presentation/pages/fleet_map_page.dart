@@ -25,11 +25,17 @@ class FleetMapPage extends StatefulWidget {
     super.key,
     required this.socketUrl,
     required this.loadUsers,
+    required this.createUser,
     this.onSignOut,
   });
 
   final String socketUrl;
   final Future<List<AdminUserModel>> Function() loadUsers;
+  final Future<AdminUserModel> Function({
+    required String email,
+    required String password,
+  })
+  createUser;
   final VoidCallback? onSignOut;
 
   @override
@@ -148,7 +154,10 @@ class _FleetMapPageState extends State<FleetMapPage>
                       ),
                       if (_workspace == FleetWorkspace.users)
                         Positioned.fill(
-                          child: UsersWorkspace(loadUsers: widget.loadUsers),
+                          child: UsersWorkspace(
+                            loadUsers: widget.loadUsers,
+                            createUser: widget.createUser,
+                          ),
                         )
                       else if (state.historyPlaybackDeviceId != null)
                         PlaybackOverlay(state: state)

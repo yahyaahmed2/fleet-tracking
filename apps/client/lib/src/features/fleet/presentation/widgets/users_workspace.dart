@@ -3,9 +3,18 @@ import 'package:flutter/material.dart';
 import '../../data/models/admin_user_model.dart';
 
 class UsersWorkspace extends StatefulWidget {
-  const UsersWorkspace({super.key, required this.loadUsers});
+  const UsersWorkspace({
+    super.key,
+    required this.loadUsers,
+    required this.createUser,
+  });
 
   final Future<List<AdminUserModel>> Function() loadUsers;
+  final Future<AdminUserModel> Function({
+    required String email,
+    required String password,
+  })
+  createUser;
 
   @override
   State<UsersWorkspace> createState() => _UsersWorkspaceState();
@@ -121,9 +130,36 @@ class _UsersWorkspaceState extends State<UsersWorkspace> {
                   ),
                 ),
               ),
+            const SizedBox(width: 8),
+            if (width >= 520)
+              FilledButton.icon(
+                onPressed: _openCreateUserDialog,
+                icon: const Icon(Icons.person_add_alt_1),
+                label: const Text('Add user'),
+              )
+            else
+              IconButton.filled(
+                tooltip: 'Add user',
+                onPressed: _openCreateUserDialog,
+                icon: const Icon(Icons.person_add_alt_1),
+              ),
           ],
         ),
       );
+
+  Future<void> _openCreateUserDialog() async {
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (context) => _CreateUserDialog(createUser: widget.createUser),
+    );
+    if (!mounted || created != true) return;
+    setState(() {
+      _selectedUserId = null;
+      _usersFuture = _loadUsers();
+    });
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('User created.')));
+  }
 
   Widget _buildUsers(List<AdminUserModel> users) => Container(
     constraints: const BoxConstraints(maxWidth: 900),
@@ -226,5 +262,122 @@ class _UsersWorkspaceState extends State<UsersWorkspace> {
 
   Widget _buildMessage(String message) => Center(
     child: Text(message, style: const TextStyle(color: Color(0xFF66716E))),
+  );
+}
+
+class _CreateUserDialog extends StatefulWidget {
+  const _CreateUserDialog({required this.createUser});
+
+  final Future<AdminUserModel> Function({
+    required String email,
+    required String password,
+  })
+  createUser;
+
+  @override
+  State<_CreateUserDialog> createState() => _CreateUserDialogState();
+}
+
+class _CreateUserDialogState extends State<_CreateUserDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  bool _isSubmitting = false;
+  String? _errorMessage;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_isSubmitting || !_formKey.currentState!.validate()) return;
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+    });
+    try {
+      await widget.createUser(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _errorMessage = error.toString());
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  String? _validateEmail(String? value) {
+    final email = value?.trim() ?? '';
+    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+      return 'Enter a valid email address.';
+    }
+    return null;
+  }
+
+  String? _validatePassword(String? value) {
+    final password = value ?? '';
+    if (password.length < 8 || password.length > 256) {
+      return 'Password must be between 8 and 256 characters.';
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Add user'),
+    content: SizedBox(
+      width: 380,
+      child: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              controller: _emailController,
+              decoration: const InputDecoration(labelText: 'Email'),
+              keyboardType: TextInputType.emailAddress,
+              textCapitalization: TextCapitalization.none,
+              validator: _validateEmail,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _passwordController,
+              decoration: const InputDecoration(labelText: 'Password'),
+              obscureText: true,
+              validator: _validatePassword,
+            ),
+            if (_errorMessage != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _errorMessage!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: _isSubmitting ? null : _submit,
+        child: _isSubmitting
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Text('Create user'),
+      ),
+    ],
   );
 }

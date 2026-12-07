@@ -27,6 +27,13 @@ void main() {
                 createdAt: DateTime.utc(2026, 12, 2),
               ),
             ],
+            createUser: ({required email, required password}) async =>
+                AdminUserModel(
+                  id: 'user-id-3',
+                  email: email,
+                  role: 'user',
+                  createdAt: DateTime.utc(2026, 12, 3),
+                ),
           ),
         ),
       ),
@@ -53,6 +60,57 @@ void main() {
     );
   });
 
+  testWidgets('creates a user and refreshes the list', (tester) async {
+    var users = <AdminUserModel>[];
+    String? createdEmail;
+    String? createdPassword;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: UsersWorkspace(
+            loadUsers: () async => users,
+            createUser: ({required email, required password}) async {
+              createdEmail = email;
+              createdPassword = password;
+              final user = AdminUserModel(
+                id: 'user-id-1',
+                email: email,
+                role: 'user',
+                createdAt: DateTime.utc(2026, 12, 3),
+              );
+              users = [user];
+              return user;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add user'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create user'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a valid email address.'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Email'),
+      'new.user@example.com',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Password'),
+      'secure-pass-123',
+    );
+    await tester.tap(find.text('Create user'));
+    await tester.pumpAndSettle();
+
+    expect(createdEmail, 'new.user@example.com');
+    expect(createdPassword, 'secure-pass-123');
+    expect(find.text('new.user@example.com'), findsOneWidget);
+    expect(find.text('User created.'), findsOneWidget);
+  });
+
   testWidgets(
     'retry refreshes users without returning a Future from setState',
     (tester) async {
@@ -66,7 +124,18 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(body: UsersWorkspace(loadUsers: loadUsers)),
+          home: Scaffold(
+            body: UsersWorkspace(
+              loadUsers: loadUsers,
+              createUser: ({required email, required password}) async =>
+                  AdminUserModel(
+                    id: 'user-id-1',
+                    email: email,
+                    role: 'user',
+                    createdAt: DateTime.utc(2026, 12, 1),
+                  ),
+            ),
+          ),
         ),
       );
       pendingLoads.first.completeError(StateError('Request failed.'));

@@ -67,6 +67,25 @@ class _FleetAppState extends State<FleetApp> {
     if (mounted) setState(() => _session = null);
   }
 
+  Widget _buildFleetMap(AuthSession session) {
+    final adminUsers = AdminUsersRemoteDataSource(
+      dio: TrackerApiClient.create(
+        baseUrl: _config.apiUrl,
+        token: session.token,
+      ),
+    );
+    return BlocProvider(
+      key: ValueKey(session.token),
+      create: (_) => createFleetMapCubit(_config, session.token)..initialize(),
+      child: FleetMapPage(
+        socketUrl: _config.socketUrl,
+        loadUsers: adminUsers.fetchUsers,
+        createUser: adminUsers.createUser,
+        onSignOut: _signOut,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = _session;
@@ -105,21 +124,7 @@ class _FleetAppState extends State<FleetApp> {
               ),
               onAuthenticated: _onAuthenticated,
             )
-          : BlocProvider(
-              key: ValueKey(session.token),
-              create: (_) =>
-                  createFleetMapCubit(_config, session.token)..initialize(),
-              child: FleetMapPage(
-                socketUrl: _config.socketUrl,
-                loadUsers: AdminUsersRemoteDataSource(
-                  dio: TrackerApiClient.create(
-                    baseUrl: _config.apiUrl,
-                    token: session.token,
-                  ),
-                ).fetchUsers,
-                onSignOut: _signOut,
-              ),
-            ),
+          : _buildFleetMap(session),
     );
   }
 }
