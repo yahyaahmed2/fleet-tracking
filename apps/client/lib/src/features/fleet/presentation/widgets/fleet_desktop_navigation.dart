@@ -68,7 +68,7 @@ class FleetDesktopNavigation extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 36),
+        SizedBox(height: _isCompact(context) ? 12 : 20),
         const Padding(
           padding: EdgeInsets.only(left: 12, bottom: 10),
           child: Text(
@@ -86,17 +86,27 @@ class FleetDesktopNavigation extends StatelessWidget {
           label: 'Live map',
           selected: workspace == FleetWorkspace.liveMap,
           onTap: () => onSelectWorkspace(FleetWorkspace.liveMap),
+          compact: _isCompact(context),
         ),
         _NavigationItem(
           icon: Icons.history,
           label: 'Playback',
           selected: workspace == FleetWorkspace.playback,
           onTap: () => onSelectWorkspace(FleetWorkspace.playback),
+          compact: _isCompact(context),
         ),
         _NavigationItem(
           icon: Icons.fence_outlined,
           label: 'Geofences',
           onTap: onManageGeofences,
+          compact: _isCompact(context),
+        ),
+        _NavigationItem(
+          icon: Icons.people_outline,
+          label: 'Users',
+          selected: workspace == FleetWorkspace.users,
+          onTap: () => onSelectWorkspace(FleetWorkspace.users),
+          compact: _isCompact(context),
         ),
         if (devicesPanel != null) ...[
           const SizedBox(height: 10),
@@ -144,6 +154,9 @@ class FleetDesktopNavigation extends StatelessWidget {
       ],
     ),
   );
+
+  bool _isCompact(BuildContext context) =>
+      MediaQuery.sizeOf(context).height < 700;
 }
 
 class _NavigationItem extends StatelessWidget {
@@ -152,16 +165,18 @@ class _NavigationItem extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.selected = false,
+    this.compact = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   final bool selected;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 5),
+    padding: EdgeInsets.only(bottom: compact ? 3 : 5),
     child: Material(
       color: selected ? const Color(0xFFE6F3EF) : Colors.transparent,
       borderRadius: BorderRadius.circular(13),
@@ -169,7 +184,10 @@ class _NavigationItem extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(13),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          padding: EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: compact ? 8 : 12,
+          ),
           child: Row(
             children: [
               Icon(

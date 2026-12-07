@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DeviceModel } from "../models/device.model.js";
 import { UserModel } from "../models/user.model.js";
+import { RoleModel } from "../models/role.model.js";
 import { getDevices } from "../services/device.service.js";
 import { requireOwnedDevice } from "../middleware/authentication.js";
 import { getDevicesHandler } from "../controllers/devices.controller.js";
 import {
     assignDeviceToUserHandler,
     unassignDeviceFromUserHandler,
-    getUsersHandler
+    getUsersHandler,
+    addUserHandler
 } from "../controllers/admin.controller.js";
 import { makeResponse } from "./test-utils.js";
 
@@ -105,32 +107,95 @@ test("admin assignment changes which user sees a device", async () => {
 
 test("admin user list returns regular users without credential fields", async () => {
     const originalFind = UserModel.find;
+    const originalFindRole = RoleModel.findOne;
+    const roleId = { toString: () => "507f1f77bcf86cd799439012" };
     const users = [{
         _id: "507f1f77bcf86cd799439011",
         email: "driver@example.test",
-        role: "user",
+        role: { name: "user" },
         createdAt: new Date("2026-01-01T00:00:00.000Z")
     }];
     let query;
     let projection;
+    RoleModel.findOne = () => ({
+        lean: async () => ({ _id: roleId, name: "user" })
+    });
     UserModel.find = (filter, selectedFields) => {
         query = filter;
         projection = selectedFields;
-        return { lean: async () => users };
+        return {
+            populate() {
+                return this;
+            },
+            lean: async () => users
+        };
     };
     try {
         const response = makeResponse();
         await getUsersHandler({}, response.response);
-        assert.deepEqual(query, { role: "user" });
+        assert.deepEqual(query, { role: roleId });
         assert.deepEqual(projection, {
             _id: 1,
             email: 1,
             role: 1,
             createdAt: 1
         });
-        assert.deepEqual(response.body, { data: users });
+        assert.deepEqual(response.body, {
+            data: [{
+                _id: "507f1f77bcf86cd799439011",
+                email: "driver@example.test",
+                role: "user",
+                createdAt: users[0].createdAt
+            }]
+        });
     } finally {
         UserModel.find = originalFind;
+        RoleModel.findOne = originalFindRole;
+    }
+});
+
+test("admin add user creates a regular user without returning credentials", async () => {
+    const originalCreate = UserModel.create;
+    const originalFindRole = RoleModel.findOne;
+    const roleId = { toString: () => "507f1f77bcf86cd799439012" };
+    let created;
+    const createdAt = new Date("2026-01-01T00:00:00.000Z");
+    RoleModel.findOne = () => ({
+        lean: async () => ({ _id: roleId, name: "user" })
+    });
+    UserModel.create = async (input) => {
+        created = input;
+        return {
+            _id: { toString: () => "507f1f77bcf86cd799439011" },
+            email: input.email,
+            role: input.role,
+            createdAt
+        };
+    };
+    try {
+        const response = makeResponse();
+        await addUserHandler({
+            body: {
+                email: "  Driver@Example.Test  ",
+                password: "private-password"
+            }
+        }, response.response);
+
+        assert.equal(created.email, "driver@example.test");
+        assert.equal(created.role.toString(), "507f1f77bcf86cd799439012");
+        assert.match(created.passwordHash, /^scrypt\$/);
+        assert.equal(response.statusCode, 201);
+        assert.deepEqual(response.body, {
+            data: {
+                _id: "507f1f77bcf86cd799439011",
+                email: "driver@example.test",
+                role: "user",
+                createdAt
+            }
+        });
+    } finally {
+        UserModel.create = originalCreate;
+        RoleModel.findOne = originalFindRole;
     }
 });
 

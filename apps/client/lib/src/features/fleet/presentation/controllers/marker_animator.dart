@@ -140,7 +140,6 @@ class MarkerAnimator extends ChangeNotifier {
       _transitions.remove(deviceId);
     }
     _notifyChanged();
-    if (_transitions.isEmpty) _ticker.stop();
   }
 
   void _notifyChanged() => notifyListeners();

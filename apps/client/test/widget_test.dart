@@ -163,7 +163,10 @@ FleetMapCubit _cubit(_FakeFleetRepository repository) => FleetMapCubit(
 
 Widget _fleetMap(_FakeFleetRepository repository) => BlocProvider(
   create: (_) => _cubit(repository)..initialize(),
-  child: FleetMapPage(socketUrl: 'http://localhost:3000'),
+  child: FleetMapPage(
+    socketUrl: 'http://localhost:3000',
+    loadUsers: () async => [],
+  ),
 );
 
 FleetDevice _device() => FleetDevice(
@@ -216,7 +219,31 @@ void main() {
     expect(find.text('WORKSPACE'), findsOneWidget);
     expect(find.text('Live map'), findsOneWidget);
     expect(find.text('Playback'), findsOneWidget);
+    expect(find.text('Users'), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
+
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  });
+
+  testWidgets('opens the Users workspace from mobile navigation', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 800);
+    tester.view.devicePixelRatio = 1;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: _fleetMap(_FakeFleetRepository(() async => Right([_device()]))),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NavigationBar), findsOneWidget);
+    await tester.tap(find.text('Users'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Accounts and roles from the backend.'), findsOneWidget);
+    expect(find.text('No users found.'), findsOneWidget);
 
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();

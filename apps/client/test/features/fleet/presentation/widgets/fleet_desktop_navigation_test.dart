@@ -11,6 +11,7 @@ void main() {
     tester,
   ) async {
     VehicleTelemetry? selectedVehicle;
+    FleetWorkspace? selectedWorkspace;
     var signedOut = false;
     final vehicle = VehicleTelemetry(
       deviceId: 'TRK-0001',
@@ -27,7 +28,8 @@ void main() {
             children: [
               FleetDesktopNavigation(
                 workspace: FleetWorkspace.liveMap,
-                onSelectWorkspace: (_) {},
+                onSelectWorkspace: (workspace) =>
+                    selectedWorkspace = workspace,
                 onManageGeofences: () {},
                 onSignOut: () => signedOut = true,
                 devicesPanel: FleetPanel(
@@ -55,6 +57,7 @@ void main() {
     expect(find.text('Live map'), findsOneWidget);
     expect(find.text('Playback'), findsOneWidget);
     expect(find.text('Geofences'), findsOneWidget);
+    expect(find.text('Users'), findsOneWidget);
     expect(find.text('Devices'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
     expect(find.text('Truck 0001'), findsOneWidget);
@@ -62,6 +65,9 @@ void main() {
     await tester.tap(find.text('Truck 0001'));
 
     expect(selectedVehicle, vehicle);
+
+    await tester.tap(find.text('Users'));
+    expect(selectedWorkspace, FleetWorkspace.users);
 
     await tester.tap(find.text('Sign out'));
 

@@ -37,37 +37,50 @@ class FleetMapCanvas extends StatelessWidget {
   final ValueChanged<GoogleMapController> onMapCreated;
 
   @override
-  Widget build(BuildContext context) => GoogleMap(
-    initialCameraPosition: const CameraPosition(target: _cairo, zoom: 12.5),
-    markerType: kIsWeb
-        ? GoogleMapMarkerType.advancedMarker
-        : GoogleMapMarkerType.marker,
-    mapId: kIsWeb
-        ? const String.fromEnvironment(
-            'GOOGLE_MAPS_MAP_ID',
-            defaultValue: 'DEMO_MAP_ID',
-          )
-        : null,
-    markers: _markers(),
-    circles: GeofenceMapOverlays.circles(state.geofences),
-    polygons: {
-      ...GeofenceMapOverlays.polygons(state.geofences),
-      if (drawingMode == GeofenceDrawingMode.polygon &&
-          polygonDraft.length >= 3)
-        Polygon(
-          polygonId: const PolygonId('geofence-draft-fill'),
-          points: polygonDraft,
-          fillColor: const Color(0xFFB9742D).withValues(alpha: 0.12),
-          strokeColor: const Color(0xFFB9742D),
-          strokeWidth: 3,
+  Widget build(BuildContext context) {
+    if (kIsWeb) {
+      return const ColoredBox(
+        color: Color(0xFFE9EFEB),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.map_outlined, size: 40, color: Color(0xFF66716E)),
+              SizedBox(height: 10),
+              Text(
+                'Map view is disabled on web.',
+                style: TextStyle(color: Color(0xFF66716E)),
+              ),
+            ],
+          ),
         ),
-    },
-    polylines: _polylines(),
-    onTap: onTap,
-    mapToolbarEnabled: false,
-    myLocationButtonEnabled: false,
-    onMapCreated: onMapCreated,
-  );
+      );
+    }
+
+    return GoogleMap(
+      initialCameraPosition: const CameraPosition(target: _cairo, zoom: 12.5),
+      markerType: GoogleMapMarkerType.marker,
+      markers: _markers(),
+      circles: GeofenceMapOverlays.circles(state.geofences),
+      polygons: {
+        ...GeofenceMapOverlays.polygons(state.geofences),
+        if (drawingMode == GeofenceDrawingMode.polygon &&
+            polygonDraft.length >= 3)
+          Polygon(
+            polygonId: const PolygonId('geofence-draft-fill'),
+            points: polygonDraft,
+            fillColor: const Color(0xFFB9742D).withValues(alpha: 0.12),
+            strokeColor: const Color(0xFFB9742D),
+            strokeWidth: 3,
+          ),
+      },
+      polylines: _polylines(),
+      onTap: onTap,
+      mapToolbarEnabled: false,
+      myLocationButtonEnabled: false,
+      onMapCreated: onMapCreated,
+    );
+  }
 
   Set<Marker> _markers() {
     final playbackDeviceId = state.historyPlaybackDeviceId;

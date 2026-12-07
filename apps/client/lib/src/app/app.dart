@@ -12,6 +12,7 @@ import '../features/auth/data/data_sources/auth_session_storage.dart';
 import '../features/auth/data/repositories/auth_repository_impl.dart';
 import '../features/auth/domain/entities/auth_session.dart';
 import '../features/auth/presentation/pages/auth_page.dart';
+import '../features/fleet/data/data_sources/admin_users_remote_data_source.dart';
 import '../features/fleet/presentation/pages/fleet_map_page.dart';
 
 class FleetApp extends StatefulWidget {
@@ -110,6 +111,12 @@ class _FleetAppState extends State<FleetApp> {
                   createFleetMapCubit(_config, session.token)..initialize(),
               child: FleetMapPage(
                 socketUrl: _config.socketUrl,
+                loadUsers: AdminUsersRemoteDataSource(
+                  dio: TrackerApiClient.create(
+                    baseUrl: _config.apiUrl,
+                    token: session.token,
+                  ),
+                ).fetchUsers,
                 onSignOut: _signOut,
               ),
             ),

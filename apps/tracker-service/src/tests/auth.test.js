@@ -12,6 +12,7 @@ import { createAuthenticationMiddleware, requireAdmin } from "../middleware/auth
 import { UserModel } from "../models/user.model.js";
 import { DeviceInviteModel } from "../models/device-invite.model.js";
 import { DeviceModel } from "../models/device.model.js";
+import { RoleModel } from "../models/role.model.js";
 import { registerUser } from "../services/auth.service.js";
 import { makeResponse } from "./test-utils.js";
 
@@ -92,7 +93,8 @@ test("redeems an invitation once and assigns its devices to the MongoDB user", a
     const originals = {
         createUser: UserModel.create,
         createInvite: DeviceInviteModel.create,
-        updateDevices: DeviceModel.updateMany
+        updateDevices: DeviceModel.updateMany,
+        findRole: RoleModel.findOne
     };
     const updates = [];
     const invites = [];
@@ -111,6 +113,12 @@ test("redeems an invitation once and assigns its devices to the MongoDB user", a
     };
     DeviceInviteModel.create = async (invite) => { invites.push(invite); };
     DeviceModel.updateMany = async (...args) => { updates.push(args); };
+    RoleModel.findOne = () => ({
+        lean: async () => ({
+            _id: { toString: () => "507f1f77bcf86cd799439012" },
+            name: "user"
+        })
+    });
     try {
         const session = await registerUser(
             "driver@example.com",
@@ -124,7 +132,7 @@ test("redeems an invitation once and assigns its devices to the MongoDB user", a
         });
         assert.equal(verifyAccessToken(session.token)?.id, "user-1");
         assert.equal(verifyAccessToken(session.token)?.role, "user");
-        assert.equal(createdUsers[0].role, "user");
+        assert.equal(createdUsers[0].role.toString(), "507f1f77bcf86cd799439012");
         assert.equal(invites.length, 1);
         assert.equal(invites[0].ownerId.toString(), "user-1");
         assert.deepEqual(updates[0][0]._id, { $in: ["TRK-0001", "TRK-0002"] });
@@ -139,5 +147,6 @@ test("redeems an invitation once and assigns its devices to the MongoDB user", a
         UserModel.create = originals.createUser;
         DeviceInviteModel.create = originals.createInvite;
         DeviceModel.updateMany = originals.updateDevices;
+        RoleModel.findOne = originals.findRole;
     }
 });

@@ -26,8 +26,8 @@ flutter run -d chrome \
 ```
 
 For Flutter Web, configure the tracker service's `API_CORS_ORIGIN` to allow the
-origin serving the client. Google Maps also needs a platform-specific API key
-configured in the Android, iOS, or web runner before map tiles will load.
+origin serving the client. The web map and Google Maps JavaScript API loader
+are disabled for now; Android and iOS still require platform-specific API keys.
 
 ## Code layout
 

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../../data/models/admin_user_model.dart';
 import '../../domain/entities/vehicle_telemetry.dart';
 import '../controllers/fleet_map_page_controller.dart';
 import '../cubit/fleet_map_cubit.dart';
@@ -17,11 +18,18 @@ import '../widgets/fleet_panel.dart';
 import '../widgets/live_overlays.dart';
 import '../widgets/playback_overlay.dart';
 import '../widgets/playback_workspace.dart';
+import '../widgets/users_workspace.dart';
 
 class FleetMapPage extends StatefulWidget {
-  const FleetMapPage({super.key, required this.socketUrl, this.onSignOut});
+  const FleetMapPage({
+    super.key,
+    required this.socketUrl,
+    required this.loadUsers,
+    this.onSignOut,
+  });
 
   final String socketUrl;
+  final Future<List<AdminUserModel>> Function() loadUsers;
   final VoidCallback? onSignOut;
 
   @override
@@ -138,7 +146,11 @@ class _FleetMapPageState extends State<FleetMapPage>
                               _controller.onMapCreated(controller, state),
                         ),
                       ),
-                      if (state.historyPlaybackDeviceId != null)
+                      if (_workspace == FleetWorkspace.users)
+                        Positioned.fill(
+                          child: UsersWorkspace(loadUsers: widget.loadUsers),
+                        )
+                      else if (state.historyPlaybackDeviceId != null)
                         PlaybackOverlay(state: state)
                       else if (_workspace == FleetWorkspace.playback)
                         PlaybackWorkspace(
@@ -196,16 +208,22 @@ class _FleetMapPageState extends State<FleetMapPage>
             bottomNavigationBar: isWide
                 ? null
                 : NavigationBar(
-                    selectedIndex: _workspace == FleetWorkspace.liveMap ? 0 : 1,
+                    selectedIndex: switch (_workspace) {
+                      FleetWorkspace.liveMap => 0,
+                      FleetWorkspace.playback => 1,
+                      FleetWorkspace.users => 3,
+                    },
                     onDestinationSelected: (index) {
                       if (index == 2) {
                         _openGeofences(context, state);
                       } else {
                         _selectWorkspace(
                           context,
-                          index == 0
-                              ? FleetWorkspace.liveMap
-                              : FleetWorkspace.playback,
+                          switch (index) {
+                            0 => FleetWorkspace.liveMap,
+                            1 => FleetWorkspace.playback,
+                            _ => FleetWorkspace.users,
+                          },
                           state,
                         );
                       }
@@ -223,6 +241,10 @@ class _FleetMapPageState extends State<FleetMapPage>
                       NavigationDestination(
                         icon: Icon(Icons.fence_outlined),
                         label: 'Geofences',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.people_outline),
+                        label: 'Users',
                       ),
                     ],
                   ),

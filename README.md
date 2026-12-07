@@ -302,7 +302,7 @@ For local development, set the service URLs in each `.env` file to use
 
    The client is not a Compose service. Configure tracker URLs for the device running Flutter. Defaults are `http://127.0.0.1:3000` for web and most targets, and `http://10.0.2.2:3000` on an Android emulator. For a physical phone, use the host computer's reachable LAN address. The tracker must allow the web app origin through `API_CORS_ORIGIN`.
 
-   Google Maps requires a valid API key configured for each target (web, Android, and iOS). The web runner currently includes a literal key in `apps/client/web/index.html`; replace/configure it for your environment. The Android manifest also requires its own key. Do not commit production keys.
+   The Google Maps view and JavaScript API loader are disabled on web for now. Android and iOS still require their platform-specific Maps API keys. Do not commit production keys.
 
    - **Web**:
      ```bash
