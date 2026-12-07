@@ -7,7 +7,8 @@ import { requireOwnedDevice } from "../middleware/authentication.js";
 import { getDevicesHandler } from "../controllers/devices.controller.js";
 import {
     assignDeviceToUserHandler,
-    unassignDeviceFromUserHandler
+    unassignDeviceFromUserHandler,
+    getUsersHandler
 } from "../controllers/admin.controller.js";
 import { makeResponse } from "./test-utils.js";
 
@@ -99,6 +100,37 @@ test("admin assignment changes which user sees a device", async () => {
         DeviceModel.find = originalFind;
         DeviceModel.updateOne = originalUpdateOne;
         UserModel.findById = originalFindById;
+    }
+});
+
+test("admin user list returns regular users without credential fields", async () => {
+    const originalFind = UserModel.find;
+    const users = [{
+        _id: "507f1f77bcf86cd799439011",
+        email: "driver@example.test",
+        role: "user",
+        createdAt: new Date("2026-01-01T00:00:00.000Z")
+    }];
+    let query;
+    let projection;
+    UserModel.find = (filter, selectedFields) => {
+        query = filter;
+        projection = selectedFields;
+        return { lean: async () => users };
+    };
+    try {
+        const response = makeResponse();
+        await getUsersHandler({}, response.response);
+        assert.deepEqual(query, { role: "user" });
+        assert.deepEqual(projection, {
+            _id: 1,
+            email: 1,
+            role: 1,
+            createdAt: 1
+        });
+        assert.deepEqual(response.body, { data: users });
+    } finally {
+        UserModel.find = originalFind;
     }
 });
 

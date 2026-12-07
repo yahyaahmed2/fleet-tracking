@@ -18,6 +18,19 @@ async function findUser(userId, response) {
     return user;
 }
 
+export async function getUsersHandler(_request, response) {
+    try {
+        const users = await UserModel.find(
+            { role: "user" },
+            { _id: 1, email: 1, role: 1, createdAt: 1 }
+        ).lean();
+        response.json({ data: users });
+    } catch (error) {
+        console.error("Failed to fetch users:", error);
+        response.status(500).json({ error: "Failed to fetch users." });
+    }
+}
+
 export async function assignDeviceToUserHandler(request, response) {
     try {
         const user = await findUser(request.params.userId, response);
