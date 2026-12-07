@@ -8,14 +8,15 @@ const RoleSchema = new mongoose.Schema({
         required: true,
         unique: true,
         lowercase: true,
-        trim: true,
-        enum: ROLE_NAMES
+        trim: true
     },
-    description: {
-        type: String,
-        trim: true,
-        maxlength: 200,
-        default: ""
+    users: {
+        type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+        default: []
+    },
+    devices: {
+        type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Device" }],
+        default: []
     }
 }, { timestamps: true });
 
@@ -34,8 +35,8 @@ export async function ensureDefaultRoles() {
 }
 
 export async function getRoleByName(name) {
-    if (!ROLE_NAMES.includes(name)) {
+    if (typeof name !== "string" || name.trim() === "") {
         return undefined;
     }
-    return RoleModel.findOne({ name }).lean();
+    return RoleModel.findOne({ name: name.trim().toLowerCase() }).lean();
 }
