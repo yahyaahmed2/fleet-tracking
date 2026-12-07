@@ -176,6 +176,16 @@ Widget _fleetMap(_FakeFleetRepository repository) => BlocProvider(
   ),
 );
 
+Future<void> _openDevices(WidgetTester tester) async {
+  await tester.tap(find.text('Devices'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openLiveMap(WidgetTester tester) async {
+  await tester.tap(find.text('Live map'));
+  await tester.pumpAndSettle();
+}
+
 FleetDevice _device() => FleetDevice(
   id: 'TRK-0001',
   name: 'Truck 01',
@@ -200,6 +210,8 @@ void main() {
     );
 
     expect(find.text('FLEET LIVE'), findsOneWidget);
+    await tester.tap(find.text('Devices'));
+    await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.text('Loading devices...'), findsWidgets);
 
@@ -226,6 +238,7 @@ void main() {
     expect(find.text('WORKSPACE'), findsOneWidget);
     expect(find.text('Live map'), findsOneWidget);
     expect(find.text('Playback'), findsOneWidget);
+    expect(find.text('Devices'), findsOneWidget);
     expect(find.text('Users'), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
 
@@ -246,6 +259,20 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(NavigationBar), findsOneWidget);
+    await tester.tap(find.text('Devices'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Fleet devices and their latest telemetry.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('TRK-0001'), findsOneWidget);
+    expect(find.text('Add device'), findsOneWidget);
+    await tester.tap(find.text('Add device'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add simulated vehicle'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.text('Users'));
     await tester.pumpAndSettle();
 
@@ -273,6 +300,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await _openDevices(tester);
     expect(find.textContaining('service unavailable'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
 
@@ -296,6 +324,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await _openDevices(tester);
     final search = find.byType(TextField);
     await tester.enterText(search, 'trk-0002');
     await tester.pumpAndSettle();
@@ -327,8 +356,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await _openDevices(tester);
     await tester.tap(find.text('Truck 01'));
     await tester.pumpAndSettle();
+    await _openLiveMap(tester);
     expect(find.text('Stop following'), findsOneWidget);
 
     await tester.tap(find.text('Stop following'));
@@ -358,8 +389,10 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: _fleetMap(repository)));
     await tester.pumpAndSettle();
 
+    await _openDevices(tester);
     await tester.tap(find.text('Truck 01'));
     await tester.pumpAndSettle();
+    await _openLiveMap(tester);
 
     expect(find.text('2026-11-11'), findsOneWidget);
     expect(find.byTooltip('Play selected day'), findsOneWidget);
@@ -446,8 +479,10 @@ void main() {
     );
     await tester.pumpWidget(MaterialApp(home: _fleetMap(repository)));
     await tester.pumpAndSettle();
+    await _openDevices(tester);
     await tester.tap(find.text('Truck 01'));
     await tester.pumpAndSettle();
+    await _openLiveMap(tester);
     await tester.tap(find.byTooltip('Play selected day'));
     await tester.pump();
 
@@ -531,8 +566,10 @@ void main() {
     );
     await tester.pumpWidget(MaterialApp(home: _fleetMap(repository)));
     await tester.pumpAndSettle();
+    await _openDevices(tester);
     await tester.tap(find.text('Truck 01'));
     await tester.pumpAndSettle();
+    await _openLiveMap(tester);
     await tester.tap(find.byTooltip('Play selected day'));
     await tester.pump();
 
@@ -663,8 +700,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _openDevices(tester);
     await tester.tap(find.text('Truck 01'));
     await tester.pumpAndSettle();
+    await _openLiveMap(tester);
     await tester.tap(find.byTooltip('Play selected day'));
     await tester.pump();
     await tester.pump();

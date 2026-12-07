@@ -14,7 +14,7 @@ import '../utils/vehicle_marker_icon.dart';
 import '../widgets/fleet_desktop_navigation.dart';
 import '../widgets/fleet_map_canvas.dart';
 import '../widgets/fleet_map_state_listeners.dart';
-import '../widgets/fleet_panel.dart';
+import '../widgets/devices_workspace.dart';
 import '../widgets/live_overlays.dart';
 import '../widgets/playback_overlay.dart';
 import '../widgets/playback_workspace.dart';
@@ -98,26 +98,6 @@ class _FleetMapPageState extends State<FleetMapPage>
         animation: _controller.drawingController,
         builder: (context, _) {
           final isWide = MediaQuery.sizeOf(context).width >= 900;
-          final devicesPanel = isWide
-              ? FleetPanel(
-                  vehicles: state.filteredVehicles,
-                  searchQuery: state.searchQuery,
-                  searchController: _controller.searchController,
-                  selectedDeviceId: state.selectedDeviceId,
-                  lastUpdate: state.lastUpdate,
-                  isLoadingDevices: state.isLoadingDevices,
-                  deviceLoadError: state.deviceLoadError,
-                  onRetry: () =>
-                      unawaited(context.read<FleetMapCubit>().loadDevices()),
-                  onVehicleTap: (vehicle) =>
-                      unawaited(_controller.focusVehicle(context, vehicle)),
-                  onSearchChanged: (query) =>
-                      context.read<FleetMapCubit>().setSearchQuery(query),
-                  onAddVehicle: () =>
-                      unawaited(_controller.addVehicle(context)),
-                  isSidebar: true,
-                )
-              : null;
           return Scaffold(
             body: Row(
               children: [
@@ -128,7 +108,6 @@ class _FleetMapPageState extends State<FleetMapPage>
                         _selectWorkspace(context, workspace, state),
                     onManageGeofences: () => _openGeofences(context, state),
                     onSignOut: widget.onSignOut,
-                    devicesPanel: devicesPanel,
                   ),
                 Expanded(
                   child: Stack(
@@ -159,6 +138,29 @@ class _FleetMapPageState extends State<FleetMapPage>
                             createUser: widget.createUser,
                           ),
                         )
+                      else if (_workspace == FleetWorkspace.devices)
+                        Positioned.fill(
+                          child: DevicesWorkspace(
+                            vehicles: state.filteredVehicles,
+                            searchQuery: state.searchQuery,
+                            searchController: _controller.searchController,
+                            selectedDeviceId: state.selectedDeviceId,
+                            lastUpdate: state.lastUpdate,
+                            isLoadingDevices: state.isLoadingDevices,
+                            deviceLoadError: state.deviceLoadError,
+                            onRetry: () => unawaited(
+                              context.read<FleetMapCubit>().loadDevices(),
+                            ),
+                            onVehicleTap: (vehicle) => unawaited(
+                              _controller.focusVehicle(context, vehicle),
+                            ),
+                            onSearchChanged: (query) => context
+                                .read<FleetMapCubit>()
+                                .setSearchQuery(query),
+                            onAddVehicle: () =>
+                                unawaited(_controller.addVehicle(context)),
+                          ),
+                        )
                       else if (state.historyPlaybackDeviceId != null)
                         PlaybackOverlay(state: state)
                       else if (_workspace == FleetWorkspace.playback)
@@ -180,7 +182,7 @@ class _FleetMapPageState extends State<FleetMapPage>
                           onSignOut: isWide ? null : widget.onSignOut,
                           searchController: _controller.searchController,
                           showGeofenceButton: !isWide,
-                          showFleetPanel: !isWide,
+                          showFleetPanel: false,
                           onManageGeofences: () =>
                               _openGeofences(context, state),
                           onVehicleTap: (vehicle) => unawaited(
@@ -220,7 +222,8 @@ class _FleetMapPageState extends State<FleetMapPage>
                     selectedIndex: switch (_workspace) {
                       FleetWorkspace.liveMap => 0,
                       FleetWorkspace.playback => 1,
-                      FleetWorkspace.users => 3,
+                      FleetWorkspace.devices => 3,
+                      FleetWorkspace.users => 4,
                     },
                     onDestinationSelected: (index) {
                       if (index == 2) {
@@ -231,6 +234,7 @@ class _FleetMapPageState extends State<FleetMapPage>
                           switch (index) {
                             0 => FleetWorkspace.liveMap,
                             1 => FleetWorkspace.playback,
+                            3 => FleetWorkspace.devices,
                             _ => FleetWorkspace.users,
                           },
                           state,
@@ -250,6 +254,10 @@ class _FleetMapPageState extends State<FleetMapPage>
                       NavigationDestination(
                         icon: Icon(Icons.fence_outlined),
                         label: 'Geofences',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.directions_car_outlined),
+                        label: 'Devices',
                       ),
                       NavigationDestination(
                         icon: Icon(Icons.people_outline),

@@ -1,1 +1,1 @@
-enum FleetWorkspace { liveMap, playback, users }
+enum FleetWorkspace { liveMap, playback, devices, users }

@@ -17,6 +17,7 @@ class FleetPanel extends StatelessWidget {
     required this.onSearchChanged,
     required this.onAddVehicle,
     this.isSidebar = false,
+    this.isWorkspace = false,
   });
 
   final List<VehicleTelemetry> vehicles;
@@ -31,6 +32,7 @@ class FleetPanel extends StatelessWidget {
   final ValueChanged<String> onSearchChanged;
   final VoidCallback onAddVehicle;
   final bool isSidebar;
+  final bool isWorkspace;
 
   @override
   Widget build(BuildContext context) {
@@ -41,18 +43,28 @@ class FleetPanel extends StatelessWidget {
         ? 'Waiting for telemetry'
         : 'Updated ${_timeAgo(lastUpdate!)}';
     return Container(
-      width: isSidebar
+      width: isSidebar || isWorkspace
           ? double.infinity
           : screenWidth > 680
           ? 460
           : screenWidth - 24,
-      height: isSidebar ? null : 236,
-      margin: isSidebar ? EdgeInsets.zero : const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      height: isSidebar || isWorkspace ? null : 236,
+      margin: isSidebar || isWorkspace
+          ? EdgeInsets.zero
+          : const EdgeInsets.fromLTRB(12, 0, 12, 12),
       padding: isSidebar
           ? const EdgeInsets.only(top: 14)
+          : isWorkspace
+          ? const EdgeInsets.all(14)
           : const EdgeInsets.fromLTRB(16, 12, 16, 10),
       decoration: isSidebar
           ? null
+          : isWorkspace
+          ? BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFFE3EAE5)),
+            )
           : BoxDecoration(
               color: const Color(0xFFF9FAF7).withValues(alpha: 0.97),
               borderRadius: BorderRadius.circular(20),
@@ -67,27 +79,40 @@ class FleetPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  isSidebar ? 'Devices' : 'Vehicles',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                ),
+          if (isWorkspace)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                updateLabel,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: const Color(0xFF66716E)),
               ),
-              IconButton(
-                tooltip: 'Add vehicle',
-                onPressed: onAddVehicle,
-                icon: const Icon(Icons.add_circle_outline),
-              ),
-              if (!isSidebar)
-                Text(
-                  updateLabel,
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: const Color(0xFF66716E)),
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    isSidebar ? 'Devices' : 'Vehicles',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
-            ],
-          ),
+                IconButton(
+                  tooltip: 'Add vehicle',
+                  onPressed: onAddVehicle,
+                  icon: const Icon(Icons.add_circle_outline),
+                ),
+                if (!isSidebar)
+                  Text(
+                    updateLabel,
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: const Color(0xFF66716E)),
+                  ),
+              ],
+            ),
           if (isSidebar)
             Padding(
               padding: const EdgeInsets.only(top: 2),

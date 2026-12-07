@@ -9,18 +9,16 @@ class FleetDesktopNavigation extends StatelessWidget {
     required this.onSelectWorkspace,
     required this.onManageGeofences,
     this.onSignOut,
-    this.devicesPanel,
   });
 
   final FleetWorkspace workspace;
   final ValueChanged<FleetWorkspace> onSelectWorkspace;
   final VoidCallback onManageGeofences;
   final VoidCallback? onSignOut;
-  final Widget? devicesPanel;
 
   @override
   Widget build(BuildContext context) => Container(
-    width: devicesPanel == null ? 224 : 300,
+    width: 224,
     color: const Color(0xFFFCFDFC),
     padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
     child: Column(
@@ -102,19 +100,20 @@ class FleetDesktopNavigation extends StatelessWidget {
           compact: _isCompact(context),
         ),
         _NavigationItem(
+          icon: Icons.directions_car_outlined,
+          label: 'Devices',
+          selected: workspace == FleetWorkspace.devices,
+          onTap: () => onSelectWorkspace(FleetWorkspace.devices),
+          compact: _isCompact(context),
+        ),
+        _NavigationItem(
           icon: Icons.people_outline,
           label: 'Users',
           selected: workspace == FleetWorkspace.users,
           onTap: () => onSelectWorkspace(FleetWorkspace.users),
           compact: _isCompact(context),
         ),
-        if (devicesPanel != null) ...[
-          const SizedBox(height: 10),
-          const Divider(height: 1),
-          Expanded(child: devicesPanel!),
-          const SizedBox(height: 12),
-        ] else
-          const Spacer(),
+        const Spacer(),
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
