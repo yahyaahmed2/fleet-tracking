@@ -4,6 +4,7 @@ import { DeviceModel } from "../models/device.model.js";
 import { UserModel } from "../models/user.model.js";
 import { RoleModel } from "../models/role.model.js";
 import { getDevices } from "../services/device.service.js";
+import { redisClient } from "../config/redis.js";
 import {
     requireOwnedDevice,
     setDeviceAccessFilter
@@ -58,6 +59,57 @@ test("loads devices shared through roles", async () => {
     } finally {
         DeviceModel.find = originalFind;
         RoleModel.find = originalRoleFind;
+    }
+});
+
+test("caches device lists by access scope", async () => {
+    const originalFind = DeviceModel.find;
+    const redisProperties = {
+        isReady: Object.getOwnPropertyDescriptor(redisClient, "isReady"),
+        get: Object.getOwnPropertyDescriptor(redisClient, "get"),
+        set: Object.getOwnPropertyDescriptor(redisClient, "set")
+    };
+    const cache = new Map();
+    const queries = [];
+    Object.defineProperty(redisClient, "isReady", { configurable: true, value: true });
+    redisClient.get = async (key) => cache.get(key) ?? null;
+    redisClient.set = async (key, value, options) => {
+        assert.deepEqual(options, { EX: 2 });
+        cache.set(key, value);
+    };
+    DeviceModel.find = (filter) => ({
+        sort() {
+            return this;
+        },
+        lean: async () => {
+            queries.push(filter);
+            return [{ _id: filter._id?.$in?.[0] ?? "TRK-ADMIN" }];
+        }
+    });
+
+    try {
+        const sharedScope = { _id: { $in: ["TRK-1", "TRK-2"] } };
+        const firstResult = await getDevices(sharedScope);
+        const sameScope = await getDevices({ _id: { $in: ["TRK-2", "TRK-1"] } });
+        const differentScope = await getDevices({ _id: { $in: ["TRK-3"] } });
+        const adminScope = await getDevices({});
+
+        assert.deepEqual(firstResult, [{ _id: "TRK-1" }]);
+        assert.deepEqual(sameScope, firstResult);
+        assert.deepEqual(differentScope, [{ _id: "TRK-3" }]);
+        assert.deepEqual(adminScope, [{ _id: "TRK-ADMIN" }]);
+        assert.equal(queries.length, 3);
+    }
+    finally {
+        DeviceModel.find = originalFind;
+        for (const [property, descriptor] of Object.entries(redisProperties)) {
+            if (descriptor) {
+                Object.defineProperty(redisClient, property, descriptor);
+            }
+            else {
+                delete redisClient[property];
+            }
+        }
     }
 });
 
