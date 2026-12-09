@@ -15,8 +15,7 @@ void main() {
             children: [
               FleetDesktopNavigation(
                 workspace: FleetWorkspace.liveMap,
-                onSelectWorkspace: (workspace) =>
-                    selectedWorkspace = workspace,
+                onSelectWorkspace: (workspace) => selectedWorkspace = workspace,
                 onManageGeofences: () {},
                 onSignOut: () => signedOut = true,
               ),

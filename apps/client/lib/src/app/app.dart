@@ -12,10 +12,10 @@ import '../features/auth/data/data_sources/auth_session_storage.dart';
 import '../features/auth/data/repositories/auth_repository_impl.dart';
 import '../features/auth/domain/entities/auth_session.dart';
 import '../features/auth/presentation/pages/auth_page.dart';
-import '../features/fleet/data/data_sources/admin_users_remote_data_source.dart';
-import '../features/fleet/data/data_sources/admin_roles_remote_data_source.dart';
+import '../features/admin_users/data/data_sources/admin_users_remote_data_source.dart';
+import '../features/roles/data/data_sources/admin_roles_remote_data_source.dart';
 import '../features/fleet/presentation/pages/fleet_map_page.dart';
-import '../features/fleet/presentation/widgets/roles_workspace.dart';
+import '../features/roles/presentation/widgets/roles_workspace.dart';
 
 class FleetApp extends StatefulWidget {
   const FleetApp({super.key, this.sessionStorage});
@@ -74,9 +74,7 @@ class _FleetAppState extends State<FleetApp> {
       baseUrl: _config.apiUrl,
       token: session.token,
     );
-    final adminUsers = AdminUsersRemoteDataSource(
-      dio: dio,
-    );
+    final adminUsers = AdminUsersRemoteDataSource(dio: dio);
     final adminRoles = AdminRolesRemoteDataSource(dio: dio);
     final roleActions = RolesWorkspaceActions(
       loadRoles: adminRoles.fetchRoles,

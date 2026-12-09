@@ -2,13 +2,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import '../../domain/entities/fleet_history_point.dart';
-import '../../domain/entities/geo_point.dart';
-import '../../domain/entities/vehicle_telemetry.dart';
-import '../cubit/fleet_map_state.dart';
-import '../models/geofence_drawing_draft.dart';
-import '../utils/history_playback.dart';
-import 'geofence_map_overlays.dart';
+import 'package:client/src/features/history/domain/entities/fleet_history_point.dart';
+import 'package:client/src/core/domain/entities/geo_point.dart';
+import 'package:client/src/features/tracking/domain/entities/vehicle_telemetry.dart';
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_state.dart';
+import 'package:client/src/features/geofences/presentation/models/geofence_drawing_draft.dart';
+import 'package:client/src/features/history/presentation/utils/history_playback.dart';
+import 'package:client/src/features/geofences/presentation/widgets/geofence_map_overlays.dart';
 
 class FleetMapCanvas extends StatelessWidget {
   const FleetMapCanvas({

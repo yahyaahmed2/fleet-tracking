@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../models/fleet_workspace.dart';
+import 'package:client/src/features/fleet/presentation/models/fleet_workspace.dart';
 
 class FleetDesktopNavigation extends StatelessWidget {
   const FleetDesktopNavigation({

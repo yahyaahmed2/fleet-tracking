@@ -1,27 +1,29 @@
 import 'package:either_dart/either.dart';
 import 'package:client/src/core/errors/failure.dart';
-import 'package:client/src/features/fleet/domain/entities/fleet_device.dart';
-import 'package:client/src/features/fleet/domain/entities/fleet_geofence.dart';
-import 'package:client/src/features/fleet/domain/entities/fleet_history_point.dart';
-import 'package:client/src/features/fleet/domain/entities/geo_point.dart';
-import 'package:client/src/features/fleet/domain/entities/geofence_event.dart';
-import 'package:client/src/features/fleet/domain/entities/telemetry_update.dart';
-import 'package:client/src/features/fleet/domain/entities/tracker_connection_status.dart';
-import 'package:client/src/features/fleet/domain/entities/vehicle_telemetry.dart';
-import 'package:client/src/features/fleet/domain/repositories/fleet_repository.dart';
-import 'package:client/src/features/fleet/domain/repositories/tracker_repository.dart';
-import 'package:client/src/features/fleet/domain/repositories/telemetry_repository.dart';
-import 'package:client/src/features/fleet/domain/use_cases/add_simulated_device.dart';
-import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_devices.dart';
-import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_history.dart';
-import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_history_days.dart';
-import 'package:client/src/features/fleet/domain/use_cases/manage_fleet_geofences.dart';
-import 'package:client/src/features/fleet/domain/use_cases/observe_tracker.dart';
+import 'package:client/src/features/devices/domain/entities/fleet_device.dart';
+import 'package:client/src/features/geofences/domain/entities/fleet_geofence.dart';
+import 'package:client/src/features/history/domain/entities/fleet_history_point.dart';
+import 'package:client/src/core/domain/entities/geo_point.dart';
+import 'package:client/src/features/geofences/domain/entities/geofence_event.dart';
+import 'package:client/src/features/tracking/domain/entities/telemetry_update.dart';
+import 'package:client/src/features/tracking/domain/entities/tracker_connection_status.dart';
+import 'package:client/src/features/tracking/domain/entities/vehicle_telemetry.dart';
+import 'package:client/src/features/devices/domain/repositories/devices_repository.dart';
+import 'package:client/src/features/history/domain/repositories/history_repository.dart';
+import 'package:client/src/features/geofences/domain/repositories/geofences_repository.dart';
+import 'package:client/src/features/tracking/domain/repositories/telemetry_repository.dart';
+import 'package:client/src/features/devices/domain/use_cases/add_simulated_device.dart';
+import 'package:client/src/features/devices/domain/use_cases/fetch_fleet_devices.dart';
+import 'package:client/src/features/history/domain/use_cases/fetch_fleet_history.dart';
+import 'package:client/src/features/history/domain/use_cases/fetch_fleet_history_days.dart';
+import 'package:client/src/features/geofences/domain/use_cases/manage_fleet_geofences.dart';
+import 'package:client/src/features/tracking/domain/use_cases/observe_tracker.dart';
 import 'package:client/src/features/fleet/presentation/cubit/fleet_map_cubit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _FleetRepository implements FleetRepository, TrackerRepository {
-  _FleetRepository({
+class _FakeFleetRepositories
+    implements DevicesRepository, HistoryRepository, GeofencesRepository {
+  _FakeFleetRepositories({
     this.devices = const [],
     this.historyDays = const [],
     this.historyPoints = const [],
@@ -175,7 +177,7 @@ class _TelemetryRepository implements TelemetryRepository {
 }
 
 FleetMapCubit _createCubit(
-  _FleetRepository fleetRepository,
+  _FakeFleetRepositories fleetRepository,
   TelemetryRepository telemetryRepository,
 ) => FleetMapCubit(
   FetchFleetDevices(fleetRepository),
@@ -206,7 +208,7 @@ GeofenceEvent _event() => GeofenceEvent(
 void main() {
   test('loads devices into immutable state', () async {
     final cubit = _createCubit(
-      _FleetRepository(devices: [_device()]),
+      _FakeFleetRepositories(devices: [_device()]),
       _TelemetryRepository(),
     );
 
@@ -225,7 +227,7 @@ void main() {
   });
 
   test('adds a simulated device through the domain use case', () async {
-    final repository = _FleetRepository();
+    final repository = _FakeFleetRepositories();
     final cubit = _createCubit(repository, _TelemetryRepository());
 
     await cubit.addSimulatedDevice(
@@ -252,7 +254,7 @@ void main() {
 
   test('preserves geofence mutation failures as Either results', () async {
     final cubit = _createCubit(
-      _FleetRepository(
+      _FakeFleetRepositories(
         geofenceMutationFailure: const ServerFailure('Unable to create zone.'),
       ),
       _TelemetryRepository(),
@@ -279,7 +281,7 @@ void main() {
     () async {
       final newestDay = DateTime.utc(2026, 11, 10);
       final cubit = _createCubit(
-        _FleetRepository(
+        _FakeFleetRepositories(
           devices: [_device()],
           historyDays: [newestDay, DateTime.utc(2026, 11, 8)],
         ),
@@ -301,7 +303,7 @@ void main() {
     () async {
       final telemetryRepository = _TelemetryRepository();
       final cubit = _createCubit(
-        _FleetRepository(devices: [_device()]),
+        _FakeFleetRepositories(devices: [_device()]),
         telemetryRepository,
       );
       cubit.initialize();
@@ -340,7 +342,7 @@ void main() {
   test('removes devices no longer returned by the access list', () async {
     final devices = [_device()];
     final cubit = _createCubit(
-      _FleetRepository(devices: devices),
+      _FakeFleetRepositories(devices: devices),
       _TelemetryRepository(),
     );
 
@@ -356,7 +358,7 @@ void main() {
 
   test('surfaces typed failures from the socket callback', () async {
     final telemetryRepository = _TelemetryRepository();
-    final cubit = _createCubit(_FleetRepository(), telemetryRepository);
+    final cubit = _createCubit(_FakeFleetRepositories(), telemetryRepository);
     cubit.initialize();
     telemetryRepository.emitFailure(
       const ParsingFailure('Telemetry update has an invalid format.'),
@@ -372,7 +374,7 @@ void main() {
       final event = _event();
       final telemetryRepository = _TelemetryRepository();
       final cubit = _createCubit(
-        _FleetRepository(
+        _FakeFleetRepositories(
           devices: [_device()],
           historyPoints: const [FleetHistoryPoint(latitude: 30, longitude: 31)],
           geofenceEvents: [event],

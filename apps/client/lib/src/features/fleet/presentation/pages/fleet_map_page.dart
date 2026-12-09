@@ -4,22 +4,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import '../../data/models/admin_user_model.dart';
-import '../../domain/entities/vehicle_telemetry.dart';
-import '../controllers/fleet_map_page_controller.dart';
-import '../cubit/fleet_map_cubit.dart';
-import '../cubit/fleet_map_state.dart';
-import '../models/fleet_workspace.dart';
-import '../utils/vehicle_marker_icon.dart';
-import '../widgets/fleet_desktop_navigation.dart';
-import '../widgets/fleet_map_canvas.dart';
-import '../widgets/fleet_map_state_listeners.dart';
-import '../widgets/devices_workspace.dart';
-import '../widgets/live_overlays.dart';
-import '../widgets/playback_overlay.dart';
-import '../widgets/playback_workspace.dart';
-import '../widgets/roles_workspace.dart';
-import '../widgets/users_workspace.dart';
+import 'package:client/src/features/admin_users/data/models/admin_user_model.dart';
+import 'package:client/src/features/tracking/domain/entities/vehicle_telemetry.dart';
+import 'package:client/src/features/fleet/presentation/controllers/fleet_map_page_controller.dart';
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_cubit.dart';
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_state.dart';
+import 'package:client/src/features/fleet/presentation/models/fleet_workspace.dart';
+import 'package:client/src/features/tracking/presentation/utils/vehicle_marker_icon.dart';
+import 'package:client/src/features/fleet/presentation/widgets/fleet_desktop_navigation.dart';
+import 'package:client/src/features/fleet/presentation/widgets/fleet_map_canvas.dart';
+import 'package:client/src/features/fleet/presentation/widgets/fleet_map_state_listeners.dart';
+import 'package:client/src/features/devices/presentation/widgets/devices_workspace.dart';
+import 'package:client/src/features/fleet/presentation/widgets/live_overlays.dart';
+import 'package:client/src/features/fleet/presentation/widgets/playback_overlay.dart';
+import 'package:client/src/features/history/presentation/widgets/playback_workspace.dart';
+import 'package:client/src/features/roles/presentation/widgets/roles_workspace.dart';
+import 'package:client/src/features/admin_users/presentation/widgets/users_workspace.dart';
 
 class FleetMapPage extends StatefulWidget {
   const FleetMapPage({
@@ -139,7 +139,11 @@ class _FleetMapPageState extends State<FleetMapPage>
                           child: UsersWorkspace(
                             loadUsers: widget.loadUsers,
                             createUser: widget.createUser,
-                            roleActions: widget.roleActions,
+                            roleManagementBuilder: widget.roleActions == null
+                                ? null
+                                : (_) => RolesWorkspace(
+                                    actions: widget.roleActions!,
+                                  ),
                           ),
                         )
                       else if (_workspace == FleetWorkspace.devices)
@@ -169,7 +173,18 @@ class _FleetMapPageState extends State<FleetMapPage>
                         PlaybackOverlay(state: state)
                       else if (_workspace == FleetWorkspace.playback)
                         PlaybackWorkspace(
-                          state: state,
+                          vehicles: state.filteredVehicles,
+                          selectedDeviceId: state.selectedDeviceId,
+                          selectedVehicle: state.vehicle(
+                            state.selectedDeviceId,
+                          ),
+                          isLoadingDevices: state.isLoadingDevices,
+                          deviceLoadError: state.deviceLoadError,
+                          historyDays: state.historyDays,
+                          selectedHistoryDay: state.selectedHistoryDay,
+                          isLoadingHistoryDays: state.isLoadingHistoryDays,
+                          historyDaysError: state.historyDaysError,
+                          isLoadingHistory: state.isLoadingHistory,
                           onVehicleTap: (vehicle) => unawaited(
                             _controller.focusVehicle(context, vehicle),
                           ),
@@ -233,16 +248,12 @@ class _FleetMapPageState extends State<FleetMapPage>
                       if (index == 2) {
                         _openGeofences(context, state);
                       } else {
-                        _selectWorkspace(
-                          context,
-                          switch (index) {
-                            0 => FleetWorkspace.liveMap,
-                            1 => FleetWorkspace.playback,
-                            3 => FleetWorkspace.devices,
-                            _ => FleetWorkspace.users,
-                          },
-                          state,
-                        );
+                        _selectWorkspace(context, switch (index) {
+                          0 => FleetWorkspace.liveMap,
+                          1 => FleetWorkspace.playback,
+                          3 => FleetWorkspace.devices,
+                          _ => FleetWorkspace.users,
+                        }, state);
                       }
                     },
                     destinations: const [

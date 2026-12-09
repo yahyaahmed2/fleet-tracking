@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../cubit/fleet_map_cubit.dart';
-import '../cubit/fleet_map_state.dart';
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_cubit.dart';
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_state.dart';
 
 class FleetMapStateListeners extends StatelessWidget {
   const FleetMapStateListeners({

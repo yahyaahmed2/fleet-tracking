@@ -1,13 +1,13 @@
 import 'dart:async';
 
-import '../../domain/entities/fleet_device.dart';
-import '../../domain/entities/geofence_event.dart';
-import '../../domain/entities/telemetry_update.dart';
-import '../../domain/entities/tracker_connection_status.dart';
-import '../../domain/entities/vehicle_telemetry.dart';
-import '../../domain/use_cases/fetch_fleet_devices.dart';
-import '../../domain/use_cases/observe_tracker.dart';
-import '../cubit/fleet_map_state.dart';
+import 'package:client/src/features/devices/domain/entities/fleet_device.dart';
+import 'package:client/src/features/geofences/domain/entities/geofence_event.dart';
+import 'package:client/src/features/tracking/domain/entities/telemetry_update.dart';
+import 'package:client/src/features/tracking/domain/entities/tracker_connection_status.dart';
+import 'package:client/src/features/tracking/domain/entities/vehicle_telemetry.dart';
+import 'package:client/src/features/devices/domain/use_cases/fetch_fleet_devices.dart';
+import 'package:client/src/features/tracking/domain/use_cases/observe_tracker.dart';
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_state.dart';
 
 /// Owns live device loading, search, and tracker socket state.
 class FleetDevicesCoordinator {
