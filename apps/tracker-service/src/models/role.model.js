@@ -15,7 +15,7 @@ const RoleSchema = new mongoose.Schema({
         default: []
     },
     devices: {
-        type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Device" }],
+        type: [{ type: String, ref: "Device" }],
         default: []
     }
 }, { timestamps: true });
@@ -28,7 +28,7 @@ export async function ensureDefaultRoles() {
         RoleModel.findOneAndUpdate(
             { name },
             { $setOnInsert: { name } },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         ).lean()
     ));
     return Object.fromEntries(roles.map((role) => [role.name, role]));

@@ -19,7 +19,6 @@ const UserSchema = new mongoose.Schema({
         required: true,
         index: true
     },
-    deviceIds: { type: [String], default: [] }
 }, { timestamps: true });
 
 export const UserModel = mongoose.model("User", UserSchema);

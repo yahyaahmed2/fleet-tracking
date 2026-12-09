@@ -296,26 +296,62 @@ void main() {
     },
   );
 
-  test('applies live telemetry and disposes its socket', () async {
-    final telemetryRepository = _TelemetryRepository();
-    final cubit = _createCubit(_FleetRepository(), telemetryRepository);
-    cubit.initialize();
-    telemetryRepository.emitTelemetry(
-      const TelemetryUpdate(
-        deviceId: 'TRK-2',
-        position: GeoPoint(latitude: 31, longitude: 32),
-        speed: 48,
-        heading: 90,
-        ignition: true,
-        battery: 88,
-        recordedAt: null,
-      ),
+  test(
+    'applies telemetry only to accessible devices and disposes its socket',
+    () async {
+      final telemetryRepository = _TelemetryRepository();
+      final cubit = _createCubit(
+        _FleetRepository(devices: [_device()]),
+        telemetryRepository,
+      );
+      cubit.initialize();
+      await cubit.loadDevices(initial: true);
+      telemetryRepository.emitTelemetry(
+        const TelemetryUpdate(
+          deviceId: 'TRK-1',
+          position: GeoPoint(latitude: 31, longitude: 32),
+          speed: 48,
+          heading: 90,
+          ignition: true,
+          battery: 88,
+          recordedAt: null,
+        ),
+      );
+      telemetryRepository.emitTelemetry(
+        const TelemetryUpdate(
+          deviceId: 'TRK-2',
+          position: GeoPoint(latitude: 31, longitude: 32),
+          speed: 48,
+          heading: 90,
+          ignition: true,
+          battery: 88,
+          recordedAt: null,
+        ),
+      );
+
+      expect(cubit.state.vehicles['TRK-1']?.speed, 48);
+      expect(cubit.state.vehicles.containsKey('TRK-2'), isFalse);
+      expect(cubit.state.lastTelemetryDeviceId, 'TRK-1');
+      await cubit.close();
+      expect(telemetryRepository.disposed, isTrue);
+    },
+  );
+
+  test('removes devices no longer returned by the access list', () async {
+    final devices = [_device()];
+    final cubit = _createCubit(
+      _FleetRepository(devices: devices),
+      _TelemetryRepository(),
     );
 
-    expect(cubit.state.vehicles['TRK-2']?.speed, 48);
-    expect(cubit.state.lastTelemetryDeviceId, 'TRK-2');
+    await cubit.loadDevices(initial: true);
+    expect(cubit.state.vehicles.keys, contains('TRK-1'));
+
+    devices.clear();
+    await cubit.loadDevices();
+
+    expect(cubit.state.vehicles, isEmpty);
     await cubit.close();
-    expect(telemetryRepository.disposed, isTrue);
   });
 
   test('surfaces typed failures from the socket callback', () async {

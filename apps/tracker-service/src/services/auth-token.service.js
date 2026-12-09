@@ -73,7 +73,6 @@ export function verifyAccessToken(token) {
         payload.sub.length === 0 ||
         typeof payload.email !== "string" ||
         payload.email.length === 0 ||
-        !["user", "admin"].includes(payload.role) ||
         !Number.isInteger(payload.exp) ||
         payload.exp <= Math.floor(Date.now() / 1000)) {
         return undefined;

@@ -1,6 +1,10 @@
 import 'dart:async';
 
 import 'package:client/src/features/fleet/data/models/admin_user_model.dart';
+import 'package:client/src/features/fleet/data/models/admin_role_model.dart';
+import 'package:client/src/features/fleet/data/models/fleet_device_model.dart';
+import 'package:client/src/features/fleet/domain/entities/geo_point.dart';
+import 'package:client/src/features/fleet/presentation/widgets/roles_workspace.dart';
 import 'package:client/src/features/fleet/presentation/widgets/users_workspace.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,7 +44,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Users'), findsOneWidget);
+    expect(find.text('Users'), findsNWidgets(2));
     expect(find.text('first@example.com'), findsOneWidget);
     expect(find.text('second@example.com'), findsOneWidget);
     expect(find.text('user'), findsNWidgets(2));
@@ -58,6 +62,175 @@ void main() {
       tester.widget<Material>(selectedUserRow).color,
       const Color(0xFFEAF4F0),
     );
+  });
+
+  testWidgets('switches between users and roles in the management sidebar', (
+    tester,
+  ) async {
+    final roles = [
+      const AdminRoleModel(
+        id: 'admin-role',
+        name: 'admin',
+        users: [],
+        devices: [],
+      ),
+      const AdminRoleModel(
+        id: 'user-role',
+        name: 'user',
+        users: [],
+        devices: [],
+      ),
+    ];
+    final roleActions = RolesWorkspaceActions(
+      loadRoles: () async => List.of(roles),
+      createRole: (name) async {
+        final role = AdminRoleModel(
+          id: 'custom-role',
+          name: name.toLowerCase(),
+          users: [],
+          devices: [],
+        );
+        roles.add(role);
+        return role;
+      },
+      loadUsers: () async => [
+        AdminUserModel(
+          id: 'user-id-1',
+          email: 'first@example.com',
+          role: 'user',
+          createdAt: DateTime.utc(2026, 12, 1),
+        ),
+      ],
+      loadDevices: () async => [
+        FleetDeviceModel(
+          id: 'TRK-0001',
+          name: 'Truck 0001',
+          position: const GeoPoint(longitude: 31, latitude: 30),
+          lastSeenAt: DateTime.utc(2026, 12, 1),
+        ),
+      ],
+      assignUsers: (roleId, userIds) async {
+        final index = roles.indexWhere((role) => role.id == roleId);
+        final role = roles[index];
+        roles[index] = AdminRoleModel(
+          id: role.id,
+          name: role.name,
+          users: [...role.users, ...userIds],
+          devices: role.devices,
+        );
+      },
+      assignDevices: (roleId, deviceIds) async {
+        final index = roles.indexWhere((role) => role.id == roleId);
+        final role = roles[index];
+        roles[index] = AdminRoleModel(
+          id: role.id,
+          name: role.name,
+          users: role.users,
+          devices: [...role.devices, ...deviceIds],
+        );
+      },
+      deleteRole: (roleId) async {
+        roles.removeWhere((role) => role.id == roleId);
+      },
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: UsersWorkspace(
+            loadUsers: () async => [
+              AdminUserModel(
+                id: 'user-id-1',
+                email: 'first@example.com',
+                role: 'user',
+                createdAt: DateTime.utc(2026, 12, 1),
+              ),
+            ],
+            createUser: ({required email, required password}) async =>
+                AdminUserModel(
+                  id: 'user-id-2',
+                  email: email,
+                  role: 'user',
+                  createdAt: DateTime.utc(2026, 12, 2),
+                ),
+            roleActions: roleActions,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('first@example.com'), findsOneWidget);
+    await tester.tap(find.text('Roles'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Share devices with users through roles.'),
+      findsOneWidget,
+    );
+    expect(find.text('Administrator'), findsOneWidget);
+    expect(find.text('User'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Actions for Administrator'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Assign users'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Assign'));
+    await tester.pumpAndSettle();
+    expect(roles.first.users, ['user-id-1']);
+    expect(
+      find.text(
+        'Account roles updated. Users must sign in again for changes to take effect.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Add role'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Role name'),
+      'Dispatcher',
+    );
+    await tester.tap(find.text('Create role'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dispatcher'), findsOneWidget);
+
+    final dispatcherActions = find.byTooltip('Actions for Dispatcher');
+    await tester.ensureVisible(dispatcherActions);
+    await tester.tap(dispatcherActions);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Assign users'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isTrue,
+    );
+    await tester.tap(find.text('Assign'));
+    await tester.pumpAndSettle();
+    expect(roles.last.users, ['user-id-1']);
+    expect(find.text('1 users · 0 devices'), findsNWidgets(2));
+
+    await tester.tap(dispatcherActions);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Assign devices'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isTrue,
+    );
+    await tester.tap(find.text('Assign'));
+    await tester.pumpAndSettle();
+    expect(roles.last.devices, ['TRK-0001']);
+    expect(find.text('1 users · 1 devices'), findsOneWidget);
+
+    await tester.tap(find.text('Users'));
+    await tester.pumpAndSettle();
+    expect(find.text('first@example.com'), findsOneWidget);
   });
 
   testWidgets('creates a user and refreshes the list', (tester) async {
@@ -143,7 +316,7 @@ void main() {
 
       expect(
         find.text(
-          'Could not load users. Check your connection and admin access.',
+          'Access forbidden to user list, login as admin or contact support',
         ),
         findsOneWidget,
       );

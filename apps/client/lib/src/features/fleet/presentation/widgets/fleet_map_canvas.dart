@@ -38,25 +38,6 @@ class FleetMapCanvas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (kIsWeb) {
-      return const ColoredBox(
-        color: Color(0xFFE9EFEB),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.map_outlined, size: 40, color: Color(0xFF66716E)),
-              SizedBox(height: 10),
-              Text(
-                'Map view is disabled on web.',
-                style: TextStyle(color: Color(0xFF66716E)),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
     return GoogleMap(
       initialCameraPosition: const CameraPosition(target: _cairo, zoom: 12.5),
       markerType: GoogleMapMarkerType.marker,

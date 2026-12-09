@@ -22,13 +22,8 @@ async function findUser(userId, response) {
 
 export async function getUsersHandler(_request, response) {
     try {
-        const userRole = await getRoleByName("user");
-        if (!userRole) {
-            response.status(500).json({ error: "The user role is not configured." });
-            return;
-        }
         const users = await UserModel.find(
-            { role: userRole._id },
+            {},
             { _id: 1, email: 1, role: 1, createdAt: 1 }
         ).populate({ path: "role", select: "name" }).lean();
         response.json({

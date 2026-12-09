@@ -115,8 +115,8 @@ export async function registerUser(email, password, invitationCode) {
 export async function loginUser(email, password) {
     assertJwtSecretConfigured();
     const user = await UserModel.findOne({ email })
-        .select("+passwordHash")
-        .populate({ path: "role", select: "name" });
+        .populate({ path: "role", select: "name" })
+        .select("+passwordHash");
     if (!user || !(await verifyPassword(password, user.passwordHash))) {
         return undefined;
     }

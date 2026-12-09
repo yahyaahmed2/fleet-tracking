@@ -6,6 +6,7 @@ import {
 } from "../services/auth-token.service.js";
 import {
     hashPassword,
+    loginUser,
     verifyPassword
 } from "../services/auth.service.js";
 import { createAuthenticationMiddleware, requireAdmin } from "../middleware/authentication.js";
@@ -23,6 +24,35 @@ test("hashes passwords and verifies only the matching password", async () => {
     assert.notEqual(passwordHash, "private-password");
     assert.equal(await verifyPassword("private-password", passwordHash), true);
     assert.equal(await verifyPassword("wrong-password", passwordHash), false);
+});
+
+test("login includes the populated admin role in the session", async () => {
+    const originalFindOne = UserModel.findOne;
+    const passwordHash = await hashPassword("admin-password");
+    const user = {
+        _id: { toString: () => "admin-1" },
+        email: "admin@example.com",
+        passwordHash,
+        role: { name: "admin" }
+    };
+    UserModel.findOne = () => ({
+        populate(options) {
+            assert.deepEqual(options, { path: "role", select: "name" });
+            return this;
+        },
+        select: async () => user
+    });
+    try {
+        const session = await loginUser("admin@example.com", "admin-password");
+        assert.deepEqual(session.user, {
+            id: "admin-1",
+            email: "admin@example.com",
+            role: "admin"
+        });
+        assert.equal(verifyAccessToken(session.token)?.role, "admin");
+    } finally {
+        UserModel.findOne = originalFindOne;
+    }
 });
 
 test("signs access tokens and rejects tampered or malformed tokens", () => {

@@ -42,6 +42,39 @@ void main() {
     expect(user.role, 'user');
   });
 
+  test('loads users with custom role names', () async {
+    final dio = Dio(BaseOptions(baseUrl: 'https://tracker.test'));
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          expect(options.path, '/api/admin/users');
+          handler.resolve(
+            Response(
+              requestOptions: options,
+              statusCode: 200,
+              data: {
+                'data': [
+                  {
+                    '_id': 'user-id-1',
+                    'email': 'custom.role@example.com',
+                    'role': 'login',
+                    'createdAt': '2026-12-03T00:00:00.000Z',
+                  },
+                ],
+              },
+            ),
+          );
+        },
+      ),
+    );
+    final dataSource = AdminUsersRemoteDataSource(dio: dio);
+
+    final users = await dataSource.fetchUsers();
+
+    expect(users, hasLength(1));
+    expect(users.single.role, 'login');
+  });
+
   test('surfaces server errors when creating a user', () async {
     final dio = Dio(BaseOptions(baseUrl: 'https://tracker.test'));
     dio.interceptors.add(

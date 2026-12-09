@@ -22,7 +22,7 @@ class AdminUserModel {
     if (id is! String ||
         email is! String ||
         role is! String ||
-        !const ['user', 'admin'].contains(role) ||
+        role.trim().isEmpty ||
         createdAt == null) {
       throw const FormatException('User entry has invalid fields.');
     }

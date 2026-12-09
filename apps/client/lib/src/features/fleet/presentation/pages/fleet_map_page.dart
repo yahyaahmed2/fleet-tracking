@@ -18,6 +18,7 @@ import '../widgets/devices_workspace.dart';
 import '../widgets/live_overlays.dart';
 import '../widgets/playback_overlay.dart';
 import '../widgets/playback_workspace.dart';
+import '../widgets/roles_workspace.dart';
 import '../widgets/users_workspace.dart';
 
 class FleetMapPage extends StatefulWidget {
@@ -26,6 +27,7 @@ class FleetMapPage extends StatefulWidget {
     required this.socketUrl,
     required this.loadUsers,
     required this.createUser,
+    this.roleActions,
     this.onSignOut,
   });
 
@@ -36,6 +38,7 @@ class FleetMapPage extends StatefulWidget {
     required String password,
   })
   createUser;
+  final RolesWorkspaceActions? roleActions;
   final VoidCallback? onSignOut;
 
   @override
@@ -136,6 +139,7 @@ class _FleetMapPageState extends State<FleetMapPage>
                           child: UsersWorkspace(
                             loadUsers: widget.loadUsers,
                             createUser: widget.createUser,
+                            roleActions: widget.roleActions,
                           ),
                         )
                       else if (_workspace == FleetWorkspace.devices)

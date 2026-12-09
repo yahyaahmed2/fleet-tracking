@@ -13,7 +13,9 @@ import '../features/auth/data/repositories/auth_repository_impl.dart';
 import '../features/auth/domain/entities/auth_session.dart';
 import '../features/auth/presentation/pages/auth_page.dart';
 import '../features/fleet/data/data_sources/admin_users_remote_data_source.dart';
+import '../features/fleet/data/data_sources/admin_roles_remote_data_source.dart';
 import '../features/fleet/presentation/pages/fleet_map_page.dart';
+import '../features/fleet/presentation/widgets/roles_workspace.dart';
 
 class FleetApp extends StatefulWidget {
   const FleetApp({super.key, this.sessionStorage});
@@ -68,11 +70,22 @@ class _FleetAppState extends State<FleetApp> {
   }
 
   Widget _buildFleetMap(AuthSession session) {
+    final dio = TrackerApiClient.create(
+      baseUrl: _config.apiUrl,
+      token: session.token,
+    );
     final adminUsers = AdminUsersRemoteDataSource(
-      dio: TrackerApiClient.create(
-        baseUrl: _config.apiUrl,
-        token: session.token,
-      ),
+      dio: dio,
+    );
+    final adminRoles = AdminRolesRemoteDataSource(dio: dio);
+    final roleActions = RolesWorkspaceActions(
+      loadRoles: adminRoles.fetchRoles,
+      createRole: adminRoles.createRole,
+      loadUsers: adminUsers.fetchUsers,
+      loadDevices: adminRoles.fetchDevices,
+      assignUsers: adminRoles.assignUsersToRole,
+      assignDevices: adminRoles.assignDevicesToRole,
+      deleteRole: adminRoles.deleteRole,
     );
     return BlocProvider(
       key: ValueKey(session.token),
@@ -81,6 +94,7 @@ class _FleetAppState extends State<FleetApp> {
         socketUrl: _config.socketUrl,
         loadUsers: adminUsers.fetchUsers,
         createUser: adminUsers.createUser,
+        roleActions: roleActions,
         onSignOut: _signOut,
       ),
     );

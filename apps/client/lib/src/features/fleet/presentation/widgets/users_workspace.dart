@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../data/models/admin_user_model.dart';
+import 'roles_workspace.dart';
 
 class UsersWorkspace extends StatefulWidget {
   const UsersWorkspace({
     super.key,
     required this.loadUsers,
     required this.createUser,
+    this.roleActions,
   });
 
   final Future<List<AdminUserModel>> Function() loadUsers;
@@ -15,6 +17,7 @@ class UsersWorkspace extends StatefulWidget {
     required String password,
   })
   createUser;
+  final RolesWorkspaceActions? roleActions;
 
   @override
   State<UsersWorkspace> createState() => _UsersWorkspaceState();
@@ -23,6 +26,7 @@ class UsersWorkspace extends StatefulWidget {
 class _UsersWorkspaceState extends State<UsersWorkspace> {
   late Future<List<AdminUserModel>> _usersFuture;
   String? _selectedUserId;
+  _UserSection _selectedSection = _UserSection.users;
 
   @override
   void initState() {
@@ -47,29 +51,24 @@ class _UsersWorkspaceState extends State<UsersWorkspace> {
             horizontalPadding,
             24,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildHeader(context, width),
-              const SizedBox(height: 26),
+              if (width >= 700) ...[
+                SizedBox(width: 168, child: _buildSectionNavigation()),
+                const SizedBox(width: 24),
+              ],
               Expanded(
-                child: FutureBuilder<List<AdminUserModel>>(
-                  future: _usersFuture,
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState != ConnectionState.done) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    if (snapshot.hasError) {
-                      return _buildError();
-                    }
-                    final users = snapshot.data!;
-                    if (users.isEmpty) {
-                      return _buildMessage('No users found.');
-                    }
-                    _selectedUserId ??= users.first.id;
-                    return _buildUsers(users);
-                  },
-                ),
+                child: width < 700
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildCompactSectionNavigation(),
+                          const SizedBox(height: 20),
+                          Expanded(child: _buildSectionContent(width)),
+                        ],
+                      )
+                    : _buildSectionContent(width - 192),
               ),
             ],
           ),
@@ -77,6 +76,90 @@ class _UsersWorkspaceState extends State<UsersWorkspace> {
       ),
     );
   }
+
+  Widget _buildSectionNavigation() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const Padding(
+        padding: EdgeInsets.only(left: 12, bottom: 10),
+        child: Text(
+          'MANAGEMENT',
+          style: TextStyle(
+            color: Color(0xFF84908C),
+            fontSize: 10,
+            letterSpacing: 1.2,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+      _SectionNavigationItem(
+        icon: Icons.people_outline,
+        label: 'Users',
+        selected: _selectedSection == _UserSection.users,
+        onTap: () => setState(() => _selectedSection = _UserSection.users),
+      ),
+      _SectionNavigationItem(
+        icon: Icons.shield_outlined,
+        label: 'Roles',
+        selected: _selectedSection == _UserSection.roles,
+        onTap: () => setState(() => _selectedSection = _UserSection.roles),
+      ),
+    ],
+  );
+
+  Widget _buildCompactSectionNavigation() => SegmentedButton<_UserSection>(
+    segments: const [
+      ButtonSegment(
+        value: _UserSection.users,
+        icon: Icon(Icons.people_outline),
+        label: Text('Users'),
+      ),
+      ButtonSegment(
+        value: _UserSection.roles,
+        icon: Icon(Icons.shield_outlined),
+        label: Text('Roles'),
+      ),
+    ],
+    selected: {_selectedSection},
+    showSelectedIcon: false,
+    onSelectionChanged: (selection) =>
+        setState(() => _selectedSection = selection.first),
+  );
+
+  Widget _buildSectionContent(double width) => IndexedStack(
+    index: _selectedSection.index,
+    children: [
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildHeader(context, width),
+          const SizedBox(height: 26),
+          Expanded(
+            child: FutureBuilder<List<AdminUserModel>>(
+              future: _usersFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return _buildError();
+                }
+                final users = snapshot.data!;
+                if (users.isEmpty) {
+                  return _buildMessage('No users found.');
+                }
+                _selectedUserId ??= users.first.id;
+                return _buildUsers(users);
+              },
+            ),
+          ),
+        ],
+      ),
+      widget.roleActions == null
+          ? const Center(child: Text('Role management is unavailable.'))
+          : RolesWorkspace(actions: widget.roleActions!),
+    ],
+  );
 
   Widget _buildHeader(BuildContext context, double width) =>
       FutureBuilder<List<AdminUserModel>>(
@@ -242,7 +325,7 @@ class _UsersWorkspaceState extends State<UsersWorkspace> {
       mainAxisSize: MainAxisSize.min,
       children: [
         const Text(
-          'Could not load users. Check your connection and admin access.',
+          'Access to users is forbidden, check your admin status or connection if possible.',
           textAlign: TextAlign.center,
           style: TextStyle(color: Color(0xFF66716E)),
         ),
@@ -262,6 +345,59 @@ class _UsersWorkspaceState extends State<UsersWorkspace> {
 
   Widget _buildMessage(String message) => Center(
     child: Text(message, style: const TextStyle(color: Color(0xFF66716E))),
+  );
+}
+
+enum _UserSection { users, roles }
+
+class _SectionNavigationItem extends StatelessWidget {
+  const _SectionNavigationItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 5),
+    child: Material(
+      color: selected ? const Color(0xFFE6F3EF) : Colors.transparent,
+      borderRadius: BorderRadius.circular(13),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(13),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: 20,
+                color: selected
+                    ? const Color(0xFF167D72)
+                    : const Color(0xFF66716E),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                label,
+                style: TextStyle(
+                  color: selected
+                      ? const Color(0xFF176D63)
+                      : const Color(0xFF45534E),
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
   );
 }
 
