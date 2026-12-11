@@ -331,6 +331,7 @@ For local development, set the service URLs in each `.env` file to use
 | `GET` | `/health` | Readiness status for MongoDB and RabbitMQ connectivity |
 | `POST` | `/api/auth/signup` | Create an account; optional JSON `invitationCode` grants access to configured devices |
 | `POST` | `/api/auth/login` | Exchange email/password for a JWT access token |
+| `POST` | `/api/chats` | Create or retrieve a direct chat through the chat service (`participantId`) |
 | `GET` | `/api/devices` | Returns the signed-in user's devices and last positions |
 | `POST` | `/api/devices/simulate` | Creates a device owned by the signed-in user and requests a simulator route |
 | `GET` | `/api/devices/:id/history` | Fetches history only for an owned device (query: `from`, `to`, `page`, `limit`) |
@@ -341,6 +342,11 @@ For local development, set the service URLs in each `.env` file to use
 
 Geofence management also supports `GET /api/geofences/:id`, `PATCH /api/geofences/:id`, `DELETE /api/geofences/:id`, and `PUT /api/geofences/:id/devices` to replace assigned devices. Circle coordinates use `{ "center": { "lat": ..., "lng": ... }, "radiusMeters": ... }`; polygon vertices use `[longitude, latitude]` pairs.
 All `/api` endpoints except signup and login require an `Authorization: Bearer <token>` header. Socket.IO connections provide the same token in `auth.token`; live updates are emitted only to the owner of the updated device.
+
+Tracker forwards authenticated `POST /api/chats` requests to the chat service,
+preserving the bearer token. Set `CHAT_SERVICE_URL` to the chat service base URL;
+it defaults to `http://localhost:3100` for local development. The chat service
+must be running and reachable by Tracker.
 
 Invalid JSON and schema-invalid telemetry is preserved in the durable
 `telemetry_dead_letter_queue`. The original queue message is acknowledged only
