@@ -28,6 +28,6 @@ const messageSchema = new mongoose.Schema(
     }
 );
 
-messageSchema.index({ chat: 1, createdAt: -1 });
+messageSchema.index({ chat: 1, createdAt: -1, _id: -1 });
 
 export const MessageModel = mongoose.model("Message", messageSchema);
