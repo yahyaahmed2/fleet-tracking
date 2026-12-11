@@ -12,7 +12,8 @@ const DeviceSchema = new mongoose.Schema({
     },
     speed: { type: Number, required: true },
     heading: { type: Number, required: true },
-    ignition: { type: Boolean, required: true }
+    ignition: { type: Boolean, required: true },
+    role: {type: mongoose.Schema.Types.ObjectId}
 }, { timestamps: true });
 
 DeviceSchema.index({ lastPosition: "2dsphere" });

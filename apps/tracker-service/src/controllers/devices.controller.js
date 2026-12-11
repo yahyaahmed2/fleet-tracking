@@ -17,7 +17,7 @@ async function getCommandChannel() {
 
 export async function getDevicesHandler(request, response) {
     try {
-        const devices = await getDevices(request.user.id);
+        const devices = await getDevices(request.deviceAccessFilter);
         response.json({ data: devices });
     }
     catch (error) {

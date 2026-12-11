@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../cubit/fleet_map_cubit.dart';
-import '../cubit/fleet_map_state.dart';
-import '../utils/history_playback.dart';
-import 'history_playback_control.dart';
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_cubit.dart';
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_state.dart';
+import 'package:client/src/features/history/presentation/utils/history_playback.dart';
+import 'package:client/src/features/history/presentation/widgets/history_playback_control.dart';
 
 class PlaybackOverlay extends StatelessWidget {
   const PlaybackOverlay({super.key, required this.state});

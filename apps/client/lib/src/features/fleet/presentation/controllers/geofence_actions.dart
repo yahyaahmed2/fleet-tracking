@@ -4,16 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import '../../../../core/errors/either.dart';
-import '../../../../core/errors/failure.dart';
-import '../../domain/entities/fleet_geofence.dart';
-import '../../domain/entities/geo_point.dart';
-import '../cubit/fleet_map_cubit.dart';
-import '../cubit/fleet_map_state.dart';
-import '../models/geofence_drawing_draft.dart';
-import '../widgets/geofence_dialogs.dart';
-import '../widgets/geofence_manager_sheet.dart';
-import 'geofence_drawing_controller.dart';
+import 'package:client/src/core/errors/either.dart';
+import 'package:client/src/core/errors/failure.dart';
+import 'package:client/src/features/geofences/domain/entities/fleet_geofence.dart';
+import 'package:client/src/core/domain/entities/geo_point.dart';
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_cubit.dart';
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_state.dart';
+import 'package:client/src/features/geofences/presentation/models/geofence_drawing_draft.dart';
+import 'package:client/src/features/geofences/presentation/widgets/geofence_dialogs.dart';
+import 'package:client/src/features/geofences/presentation/widgets/geofence_manager_sheet.dart';
+import 'package:client/src/features/geofences/presentation/controllers/geofence_drawing_controller.dart';
 
 class GeofenceActions {
   const GeofenceActions();
@@ -33,7 +33,11 @@ class GeofenceActions {
         child: BlocSelector<FleetMapCubit, FleetMapState, FleetMapState>(
           selector: (state) => state,
           builder: (context, state) => GeofenceManagerSheet(
-            state: state,
+            geofences: state.geofences,
+            recentAlerts: state.recentGeofenceAlerts,
+            isLoading: state.isLoadingGeofences,
+            isSaving: state.isSavingGeofence,
+            error: state.geofenceError,
             onDrawCircle: () =>
                 unawaited(startCircleDrawing(pageContext, drawingController)),
             onDrawPolygon: () =>

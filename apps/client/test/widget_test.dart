@@ -3,22 +3,24 @@ import 'dart:async';
 import 'package:either_dart/either.dart';
 import 'package:client/main.dart';
 import 'package:client/src/core/errors/failure.dart';
-import 'package:client/src/features/fleet/domain/entities/fleet_device.dart';
-import 'package:client/src/features/fleet/domain/entities/fleet_geofence.dart';
-import 'package:client/src/features/fleet/domain/entities/fleet_history_point.dart';
-import 'package:client/src/features/fleet/domain/entities/geo_point.dart';
-import 'package:client/src/features/fleet/domain/entities/geofence_event.dart';
-import 'package:client/src/features/fleet/domain/entities/telemetry_update.dart';
-import 'package:client/src/features/fleet/domain/entities/tracker_connection_status.dart';
-import 'package:client/src/features/fleet/domain/repositories/fleet_repository.dart';
-import 'package:client/src/features/fleet/domain/repositories/tracker_repository.dart';
-import 'package:client/src/features/fleet/domain/repositories/telemetry_repository.dart';
-import 'package:client/src/features/fleet/domain/use_cases/add_simulated_device.dart';
-import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_devices.dart';
-import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_history.dart';
-import 'package:client/src/features/fleet/domain/use_cases/fetch_fleet_history_days.dart';
-import 'package:client/src/features/fleet/domain/use_cases/manage_fleet_geofences.dart';
-import 'package:client/src/features/fleet/domain/use_cases/observe_tracker.dart';
+import 'package:client/src/features/admin_users/data/models/admin_user_model.dart';
+import 'package:client/src/features/devices/domain/entities/fleet_device.dart';
+import 'package:client/src/features/geofences/domain/entities/fleet_geofence.dart';
+import 'package:client/src/features/history/domain/entities/fleet_history_point.dart';
+import 'package:client/src/core/domain/entities/geo_point.dart';
+import 'package:client/src/features/geofences/domain/entities/geofence_event.dart';
+import 'package:client/src/features/tracking/domain/entities/telemetry_update.dart';
+import 'package:client/src/features/tracking/domain/entities/tracker_connection_status.dart';
+import 'package:client/src/features/devices/domain/repositories/devices_repository.dart';
+import 'package:client/src/features/history/domain/repositories/history_repository.dart';
+import 'package:client/src/features/geofences/domain/repositories/geofences_repository.dart';
+import 'package:client/src/features/tracking/domain/repositories/telemetry_repository.dart';
+import 'package:client/src/features/devices/domain/use_cases/add_simulated_device.dart';
+import 'package:client/src/features/devices/domain/use_cases/fetch_fleet_devices.dart';
+import 'package:client/src/features/history/domain/use_cases/fetch_fleet_history.dart';
+import 'package:client/src/features/history/domain/use_cases/fetch_fleet_history_days.dart';
+import 'package:client/src/features/geofences/domain/use_cases/manage_fleet_geofences.dart';
+import 'package:client/src/features/tracking/domain/use_cases/observe_tracker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,8 +28,9 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import 'package:client/src/features/fleet/presentation/cubit/fleet_map_cubit.dart';
 
-class _FakeFleetRepository implements FleetRepository, TrackerRepository {
-  _FakeFleetRepository(
+class _FakeFleetRepositories
+    implements DevicesRepository, HistoryRepository, GeofencesRepository {
+  _FakeFleetRepositories(
     this.fetch, {
     this.history = const [],
     this.historyDays = const [],
@@ -152,7 +155,7 @@ class _FakeTelemetryRepository implements TelemetryRepository {
   Future<void> dispose() async {}
 }
 
-FleetMapCubit _cubit(_FakeFleetRepository repository) => FleetMapCubit(
+FleetMapCubit _cubit(_FakeFleetRepositories repository) => FleetMapCubit(
   FetchFleetDevices(repository),
   FetchFleetHistory(repository),
   FetchFleetHistoryDays(repository),
@@ -161,10 +164,29 @@ FleetMapCubit _cubit(_FakeFleetRepository repository) => FleetMapCubit(
   AddSimulatedDevice(repository),
 );
 
-Widget _fleetMap(_FakeFleetRepository repository) => BlocProvider(
+Widget _fleetMap(_FakeFleetRepositories repository) => BlocProvider(
   create: (_) => _cubit(repository)..initialize(),
-  child: FleetMapPage(socketUrl: 'http://localhost:3000'),
+  child: FleetMapPage(
+    socketUrl: 'http://localhost:3000',
+    loadUsers: () async => [],
+    createUser: ({required email, required password}) async => AdminUserModel(
+      id: 'user-id',
+      email: email,
+      role: 'user',
+      createdAt: DateTime.utc(2026, 12, 3),
+    ),
+  ),
 );
+
+Future<void> _openDevices(WidgetTester tester) async {
+  await tester.tap(find.text('Devices'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openLiveMap(WidgetTester tester) async {
+  await tester.tap(find.text('Live map'));
+  await tester.pumpAndSettle();
+}
 
 FleetDevice _device() => FleetDevice(
   id: 'TRK-0001',
@@ -186,10 +208,14 @@ void main() {
   ) async {
     final response = Completer<Either<Failure, List<FleetDevice>>>();
     await tester.pumpWidget(
-      MaterialApp(home: _fleetMap(_FakeFleetRepository(() => response.future))),
+      MaterialApp(
+        home: _fleetMap(_FakeFleetRepositories(() => response.future)),
+      ),
     );
 
     expect(find.text('FLEET LIVE'), findsOneWidget);
+    await tester.tap(find.text('Devices'));
+    await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.text('Loading devices...'), findsWidgets);
 
@@ -208,7 +234,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     await tester.pumpWidget(
       MaterialApp(
-        home: _fleetMap(_FakeFleetRepository(() async => Right([_device()]))),
+        home: _fleetMap(_FakeFleetRepositories(() async => Right([_device()]))),
       ),
     );
     await tester.pumpAndSettle();
@@ -216,7 +242,46 @@ void main() {
     expect(find.text('WORKSPACE'), findsOneWidget);
     expect(find.text('Live map'), findsOneWidget);
     expect(find.text('Playback'), findsOneWidget);
+    expect(find.text('Devices'), findsOneWidget);
+    expect(find.text('Users'), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
+
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  });
+
+  testWidgets('opens the Users workspace from mobile navigation', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 800);
+    tester.view.devicePixelRatio = 1;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: _fleetMap(_FakeFleetRepositories(() async => Right([_device()]))),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NavigationBar), findsOneWidget);
+    await tester.tap(find.text('Devices'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Fleet devices and their latest telemetry.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('TRK-0001'), findsOneWidget);
+    expect(find.text('Add device'), findsOneWidget);
+    await tester.tap(find.text('Add device'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add simulated vehicle'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Users'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Accounts and roles from the backend.'), findsOneWidget);
+    expect(find.text('No users found.'), findsOneWidget);
 
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
@@ -227,7 +292,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: _fleetMap(
-          _FakeFleetRepository(() async {
+          _FakeFleetRepositories(() async {
             attempts++;
             if (attempts == 1) {
               return const Left(UnknownFailure('service unavailable'));
@@ -239,6 +304,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await _openDevices(tester);
     expect(find.textContaining('service unavailable'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
 
@@ -256,12 +322,15 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: _fleetMap(
-          _FakeFleetRepository(() async => Right([_device(), _secondDevice()])),
+          _FakeFleetRepositories(
+            () async => Right([_device(), _secondDevice()]),
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
+    await _openDevices(tester);
     final search = find.byType(TextField);
     await tester.enterText(search, 'trk-0002');
     await tester.pumpAndSettle();
@@ -288,13 +357,15 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: _fleetMap(_FakeFleetRepository(() async => Right([_device()]))),
+        home: _fleetMap(_FakeFleetRepositories(() async => Right([_device()]))),
       ),
     );
     await tester.pumpAndSettle();
 
+    await _openDevices(tester);
     await tester.tap(find.text('Truck 01'));
     await tester.pumpAndSettle();
+    await _openLiveMap(tester);
     expect(find.text('Stop following'), findsOneWidget);
 
     await tester.tap(find.text('Stop following'));
@@ -305,7 +376,7 @@ void main() {
   testWidgets('history playback moves along its timeline then returns live', (
     tester,
   ) async {
-    final repository = _FakeFleetRepository(
+    final repository = _FakeFleetRepositories(
       () async => Right([_device()]),
       historyDays: [DateTime.utc(2026, 11, 11), DateTime.utc(2026, 11, 10)],
       history: [
@@ -324,8 +395,10 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: _fleetMap(repository)));
     await tester.pumpAndSettle();
 
+    await _openDevices(tester);
     await tester.tap(find.text('Truck 01'));
     await tester.pumpAndSettle();
+    await _openLiveMap(tester);
 
     expect(find.text('2026-11-11'), findsOneWidget);
     expect(find.byTooltip('Play selected day'), findsOneWidget);
@@ -394,7 +467,7 @@ void main() {
   });
 
   testWidgets('playback speed changes timeline advancement', (tester) async {
-    final repository = _FakeFleetRepository(
+    final repository = _FakeFleetRepositories(
       () async => Right([_device()]),
       historyDays: [DateTime.utc(2026, 11, 10)],
       history: [
@@ -412,8 +485,10 @@ void main() {
     );
     await tester.pumpWidget(MaterialApp(home: _fleetMap(repository)));
     await tester.pumpAndSettle();
+    await _openDevices(tester);
     await tester.tap(find.text('Truck 01'));
     await tester.pumpAndSettle();
+    await _openLiveMap(tester);
     await tester.tap(find.byTooltip('Play selected day'));
     await tester.pump();
 
@@ -451,7 +526,7 @@ void main() {
   testWidgets('playback workspace selects a vehicle and starts its history', (
     tester,
   ) async {
-    final repository = _FakeFleetRepository(
+    final repository = _FakeFleetRepositories(
       () async => Right([_device()]),
       historyDays: [DateTime.utc(2026, 11, 10)],
       history: [
@@ -478,7 +553,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('Play selected day'), findsOneWidget);
     await tester.tap(find.byTooltip('Play selected day'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
 
     expect(repository.historyRequests, 1);
     expect(find.byType(Slider), findsOneWidget);
@@ -487,7 +563,7 @@ void main() {
   testWidgets('history playback returns to live tracking when it finishes', (
     tester,
   ) async {
-    final repository = _FakeFleetRepository(
+    final repository = _FakeFleetRepositories(
       () async => Right([_device()]),
       historyDays: [DateTime.utc(2026, 11, 10)],
       history: const [
@@ -497,8 +573,10 @@ void main() {
     );
     await tester.pumpWidget(MaterialApp(home: _fleetMap(repository)));
     await tester.pumpAndSettle();
+    await _openDevices(tester);
     await tester.tap(find.text('Truck 01'));
     await tester.pumpAndSettle();
+    await _openLiveMap(tester);
     await tester.tap(find.byTooltip('Play selected day'));
     await tester.pump();
 
@@ -540,7 +618,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: _fleetMap(
-          _FakeFleetRepository(
+          _FakeFleetRepositories(
             () async => Right([_device()]),
             geofences: [circle, polygon],
           ),
@@ -567,7 +645,7 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: _fleetMap(_FakeFleetRepository(() async => Right([_device()]))),
+        home: _fleetMap(_FakeFleetRepositories(() async => Right([_device()]))),
       ),
     );
     await tester.pumpAndSettle();
@@ -608,7 +686,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: _fleetMap(
-          _FakeFleetRepository(
+          _FakeFleetRepositories(
             () async => Right([_device()]),
             historyDays: [DateTime.utc(2026, 11, 10)],
             history: [
@@ -629,8 +707,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _openDevices(tester);
     await tester.tap(find.text('Truck 01'));
     await tester.pumpAndSettle();
+    await _openLiveMap(tester);
     await tester.tap(find.byTooltip('Play selected day'));
     await tester.pump();
     await tester.pump();

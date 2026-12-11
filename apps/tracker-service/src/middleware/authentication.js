@@ -1,5 +1,6 @@
 import { DeviceModel } from "../models/device.model.js";
 import { verifyAccessToken } from "../services/auth-token.service.js";
+import { getDeviceAccessFilter } from "../services/device.service.js";
 
 export function createAuthenticationMiddleware(verifyToken = verifyAccessToken) {
     return (request, response, next) => {
@@ -28,11 +29,32 @@ export function createAuthenticationMiddleware(verifyToken = verifyAccessToken) 
 
 export const authenticate = createAuthenticationMiddleware();
 
+export function requireAdmin(request, response, next) {
+    if (request.user?.role !== "admin") {
+        response.status(403).json({ error: "Administrator access is required." });
+        return;
+    }
+    next();
+}
+
+export async function setDeviceAccessFilter(request, response, next) {
+    try {
+        request.deviceAccessFilter = await getDeviceAccessFilter(request.user);
+        next();
+    } catch (error) {
+        console.error("Failed to determine device access:", error);
+        response.status(500).json({ error: "Failed to determine device access." });
+    }
+}
+
 export async function requireOwnedDevice(request, response, next) {
     try {
+        const accessFilter = await getDeviceAccessFilter(request.user);
         const device = await DeviceModel.findOne({
-            _id: request.params.id,
-            ownerId: request.user.id
+            $and: [
+                { _id: request.params.id },
+                accessFilter
+            ]
         }, { _id: 1 }).lean();
         if (!device) {
             response.status(404).json({ error: "Device not found." });

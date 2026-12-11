@@ -35,12 +35,26 @@ services:
       timeout: 5s
       retries: 5
 
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    networks:
+      - fleet-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   tracker-service:
     build:
       context: .
       dockerfile: apps/tracker-service/Dockerfile
     env_file:
       - apps/tracker-service/.env
+    environment:
+      REDIS_URL: redis://redis:6379
     ports:
       - "3000:3000"
     depends_on:

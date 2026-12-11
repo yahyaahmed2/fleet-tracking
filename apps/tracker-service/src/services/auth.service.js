@@ -3,6 +3,7 @@ import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } fr
 import { UserModel } from "../models/user.model.js";
 import { DeviceModel } from "../models/device.model.js";
 import { DeviceInviteModel } from "../models/device-invite.model.js";
+import { getRoleByName } from "../models/role.model.js";
 import { assertJwtSecretConfigured, createAccessToken } from "./auth-token.service.js";
 
 const scrypt = promisify(scryptCallback);
@@ -62,8 +63,20 @@ async function applyConfiguredDeviceOwnership(user) {
     );
 }
 
+function roleNameFor(user) {
+    if (typeof user.role === "object" && user.role !== null && typeof user.role.name === "string") {
+        return user.role.name;
+    }
+    return typeof user.role === "string" ? user.role : "user";
+}
+
 function sessionFor(user) {
-    const sessionUser = { id: user._id.toString(), email: user.email };
+    const roleName = roleNameFor(user);
+    const sessionUser = {
+        id: user._id.toString(),
+        email: user.email,
+        role: roleName
+    };
     return { token: createAccessToken(sessionUser), user: sessionUser };
 }
 
@@ -73,9 +86,14 @@ export async function registerUser(email, password, invitationCode) {
     if (!deviceIds) {
         return { invalidInvitation: true };
     }
+    const userRole = await getRoleByName("user");
+    if (!userRole) {
+        throw new Error("The user role is not configured.");
+    }
     const user = await UserModel.create({
         email,
         passwordHash: await hashPassword(password),
+        role: userRole._id,
         deviceIds
     });
     if (invitationCode !== undefined) {
@@ -96,7 +114,9 @@ export async function registerUser(email, password, invitationCode) {
 
 export async function loginUser(email, password) {
     assertJwtSecretConfigured();
-    const user = await UserModel.findOne({ email }).select("+passwordHash");
+    const user = await UserModel.findOne({ email })
+        .populate({ path: "role", select: "name" })
+        .select("+passwordHash");
     if (!user || !(await verifyPassword(password, user.passwordHash))) {
         return undefined;
     }

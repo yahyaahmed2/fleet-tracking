@@ -9,6 +9,7 @@ import {
     updateGeofence
 } from "../services/geofence.service.js";
 import { listGeofenceEvents } from "../services/geofence-events.service.js";
+import { getDeviceAccessFilter } from "../services/device.service.js";
 import {
     validateGeofenceInput,
     validateGeofencePatchInput
@@ -187,8 +188,11 @@ export async function listGeofenceEventsHandler(request, response) {
         }
     }
     try {
-        const ownedDevices = await DeviceModel.find({ ownerId: request.user.id }, { _id: 1 }).lean();
-        const deviceIds = ownedDevices.map(({ _id }) => _id);
+        const accessibleDevices = await DeviceModel.find(
+            await getDeviceAccessFilter(request.user),
+            { _id: 1 }
+        ).lean();
+        const deviceIds = accessibleDevices.map(({ _id }) => _id);
         if (deviceId !== undefined && !deviceIds.includes(deviceId)) {
             response.status(404).json({ error: "Device not found." });
             return;

@@ -12,7 +12,10 @@ import '../features/auth/data/data_sources/auth_session_storage.dart';
 import '../features/auth/data/repositories/auth_repository_impl.dart';
 import '../features/auth/domain/entities/auth_session.dart';
 import '../features/auth/presentation/pages/auth_page.dart';
+import '../features/admin_users/data/data_sources/admin_users_remote_data_source.dart';
+import '../features/roles/data/data_sources/admin_roles_remote_data_source.dart';
 import '../features/fleet/presentation/pages/fleet_map_page.dart';
+import '../features/roles/presentation/widgets/roles_workspace.dart';
 
 class FleetApp extends StatefulWidget {
   const FleetApp({super.key, this.sessionStorage});
@@ -66,6 +69,35 @@ class _FleetAppState extends State<FleetApp> {
     if (mounted) setState(() => _session = null);
   }
 
+  Widget _buildFleetMap(AuthSession session) {
+    final dio = TrackerApiClient.create(
+      baseUrl: _config.apiUrl,
+      token: session.token,
+    );
+    final adminUsers = AdminUsersRemoteDataSource(dio: dio);
+    final adminRoles = AdminRolesRemoteDataSource(dio: dio);
+    final roleActions = RolesWorkspaceActions(
+      loadRoles: adminRoles.fetchRoles,
+      createRole: adminRoles.createRole,
+      loadUsers: adminUsers.fetchUsers,
+      loadDevices: adminRoles.fetchDevices,
+      assignUsers: adminRoles.assignUsersToRole,
+      assignDevices: adminRoles.assignDevicesToRole,
+      deleteRole: adminRoles.deleteRole,
+    );
+    return BlocProvider(
+      key: ValueKey(session.token),
+      create: (_) => createFleetMapCubit(_config, session.token)..initialize(),
+      child: FleetMapPage(
+        socketUrl: _config.socketUrl,
+        loadUsers: adminUsers.fetchUsers,
+        createUser: adminUsers.createUser,
+        roleActions: roleActions,
+        onSignOut: _signOut,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = _session;
@@ -104,15 +136,7 @@ class _FleetAppState extends State<FleetApp> {
               ),
               onAuthenticated: _onAuthenticated,
             )
-          : BlocProvider(
-              key: ValueKey(session.token),
-              create: (_) =>
-                  createFleetMapCubit(_config, session.token)..initialize(),
-              child: FleetMapPage(
-                socketUrl: _config.socketUrl,
-                onSignOut: _signOut,
-              ),
-            ),
+          : _buildFleetMap(session),
     );
   }
 }

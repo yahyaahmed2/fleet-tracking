@@ -4,24 +4,41 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import '../../domain/entities/vehicle_telemetry.dart';
-import '../controllers/fleet_map_page_controller.dart';
-import '../cubit/fleet_map_cubit.dart';
-import '../cubit/fleet_map_state.dart';
-import '../models/fleet_workspace.dart';
-import '../utils/vehicle_marker_icon.dart';
-import '../widgets/fleet_desktop_navigation.dart';
-import '../widgets/fleet_map_canvas.dart';
-import '../widgets/fleet_map_state_listeners.dart';
-import '../widgets/fleet_panel.dart';
-import '../widgets/live_overlays.dart';
-import '../widgets/playback_overlay.dart';
-import '../widgets/playback_workspace.dart';
+import 'package:client/src/features/admin_users/data/models/admin_user_model.dart';
+import 'package:client/src/features/tracking/domain/entities/vehicle_telemetry.dart';
+import 'package:client/src/features/fleet/presentation/controllers/fleet_map_page_controller.dart';
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_cubit.dart';
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_state.dart';
+import 'package:client/src/features/fleet/presentation/models/fleet_workspace.dart';
+import 'package:client/src/features/tracking/presentation/utils/vehicle_marker_icon.dart';
+import 'package:client/src/features/fleet/presentation/widgets/fleet_desktop_navigation.dart';
+import 'package:client/src/features/fleet/presentation/widgets/fleet_map_canvas.dart';
+import 'package:client/src/features/fleet/presentation/widgets/fleet_map_state_listeners.dart';
+import 'package:client/src/features/devices/presentation/widgets/devices_workspace.dart';
+import 'package:client/src/features/fleet/presentation/widgets/live_overlays.dart';
+import 'package:client/src/features/fleet/presentation/widgets/playback_overlay.dart';
+import 'package:client/src/features/history/presentation/widgets/playback_workspace.dart';
+import 'package:client/src/features/roles/presentation/widgets/roles_workspace.dart';
+import 'package:client/src/features/admin_users/presentation/widgets/users_workspace.dart';
 
 class FleetMapPage extends StatefulWidget {
-  const FleetMapPage({super.key, required this.socketUrl, this.onSignOut});
+  const FleetMapPage({
+    super.key,
+    required this.socketUrl,
+    required this.loadUsers,
+    required this.createUser,
+    this.roleActions,
+    this.onSignOut,
+  });
 
   final String socketUrl;
+  final Future<List<AdminUserModel>> Function() loadUsers;
+  final Future<AdminUserModel> Function({
+    required String email,
+    required String password,
+  })
+  createUser;
+  final RolesWorkspaceActions? roleActions;
   final VoidCallback? onSignOut;
 
   @override
@@ -84,26 +101,6 @@ class _FleetMapPageState extends State<FleetMapPage>
         animation: _controller.drawingController,
         builder: (context, _) {
           final isWide = MediaQuery.sizeOf(context).width >= 900;
-          final devicesPanel = isWide
-              ? FleetPanel(
-                  vehicles: state.filteredVehicles,
-                  searchQuery: state.searchQuery,
-                  searchController: _controller.searchController,
-                  selectedDeviceId: state.selectedDeviceId,
-                  lastUpdate: state.lastUpdate,
-                  isLoadingDevices: state.isLoadingDevices,
-                  deviceLoadError: state.deviceLoadError,
-                  onRetry: () =>
-                      unawaited(context.read<FleetMapCubit>().loadDevices()),
-                  onVehicleTap: (vehicle) =>
-                      unawaited(_controller.focusVehicle(context, vehicle)),
-                  onSearchChanged: (query) =>
-                      context.read<FleetMapCubit>().setSearchQuery(query),
-                  onAddVehicle: () =>
-                      unawaited(_controller.addVehicle(context)),
-                  isSidebar: true,
-                )
-              : null;
           return Scaffold(
             body: Row(
               children: [
@@ -114,7 +111,6 @@ class _FleetMapPageState extends State<FleetMapPage>
                         _selectWorkspace(context, workspace, state),
                     onManageGeofences: () => _openGeofences(context, state),
                     onSignOut: widget.onSignOut,
-                    devicesPanel: devicesPanel,
                   ),
                 Expanded(
                   child: Stack(
@@ -138,11 +134,57 @@ class _FleetMapPageState extends State<FleetMapPage>
                               _controller.onMapCreated(controller, state),
                         ),
                       ),
-                      if (state.historyPlaybackDeviceId != null)
+                      if (_workspace == FleetWorkspace.users)
+                        Positioned.fill(
+                          child: UsersWorkspace(
+                            loadUsers: widget.loadUsers,
+                            createUser: widget.createUser,
+                            roleManagementBuilder: widget.roleActions == null
+                                ? null
+                                : (_) => RolesWorkspace(
+                                    actions: widget.roleActions!,
+                                  ),
+                          ),
+                        )
+                      else if (_workspace == FleetWorkspace.devices)
+                        Positioned.fill(
+                          child: DevicesWorkspace(
+                            vehicles: state.filteredVehicles,
+                            searchQuery: state.searchQuery,
+                            searchController: _controller.searchController,
+                            selectedDeviceId: state.selectedDeviceId,
+                            lastUpdate: state.lastUpdate,
+                            isLoadingDevices: state.isLoadingDevices,
+                            deviceLoadError: state.deviceLoadError,
+                            onRetry: () => unawaited(
+                              context.read<FleetMapCubit>().loadDevices(),
+                            ),
+                            onVehicleTap: (vehicle) => unawaited(
+                              _controller.focusVehicle(context, vehicle),
+                            ),
+                            onSearchChanged: (query) => context
+                                .read<FleetMapCubit>()
+                                .setSearchQuery(query),
+                            onAddVehicle: () =>
+                                unawaited(_controller.addVehicle(context)),
+                          ),
+                        )
+                      else if (state.historyPlaybackDeviceId != null)
                         PlaybackOverlay(state: state)
                       else if (_workspace == FleetWorkspace.playback)
                         PlaybackWorkspace(
-                          state: state,
+                          vehicles: state.filteredVehicles,
+                          selectedDeviceId: state.selectedDeviceId,
+                          selectedVehicle: state.vehicle(
+                            state.selectedDeviceId,
+                          ),
+                          isLoadingDevices: state.isLoadingDevices,
+                          deviceLoadError: state.deviceLoadError,
+                          historyDays: state.historyDays,
+                          selectedHistoryDay: state.selectedHistoryDay,
+                          isLoadingHistoryDays: state.isLoadingHistoryDays,
+                          historyDaysError: state.historyDaysError,
+                          isLoadingHistory: state.isLoadingHistory,
                           onVehicleTap: (vehicle) => unawaited(
                             _controller.focusVehicle(context, vehicle),
                           ),
@@ -159,7 +201,7 @@ class _FleetMapPageState extends State<FleetMapPage>
                           onSignOut: isWide ? null : widget.onSignOut,
                           searchController: _controller.searchController,
                           showGeofenceButton: !isWide,
-                          showFleetPanel: !isWide,
+                          showFleetPanel: false,
                           onManageGeofences: () =>
                               _openGeofences(context, state),
                           onVehicleTap: (vehicle) => unawaited(
@@ -196,18 +238,22 @@ class _FleetMapPageState extends State<FleetMapPage>
             bottomNavigationBar: isWide
                 ? null
                 : NavigationBar(
-                    selectedIndex: _workspace == FleetWorkspace.liveMap ? 0 : 1,
+                    selectedIndex: switch (_workspace) {
+                      FleetWorkspace.liveMap => 0,
+                      FleetWorkspace.playback => 1,
+                      FleetWorkspace.devices => 3,
+                      FleetWorkspace.users => 4,
+                    },
                     onDestinationSelected: (index) {
                       if (index == 2) {
                         _openGeofences(context, state);
                       } else {
-                        _selectWorkspace(
-                          context,
-                          index == 0
-                              ? FleetWorkspace.liveMap
-                              : FleetWorkspace.playback,
-                          state,
-                        );
+                        _selectWorkspace(context, switch (index) {
+                          0 => FleetWorkspace.liveMap,
+                          1 => FleetWorkspace.playback,
+                          3 => FleetWorkspace.devices,
+                          _ => FleetWorkspace.users,
+                        }, state);
                       }
                     },
                     destinations: const [
@@ -223,6 +269,14 @@ class _FleetMapPageState extends State<FleetMapPage>
                       NavigationDestination(
                         icon: Icon(Icons.fence_outlined),
                         label: 'Geofences',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.directions_car_outlined),
+                        label: 'Devices',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.people_outline),
+                        label: 'Users',
                       ),
                     ],
                   ),

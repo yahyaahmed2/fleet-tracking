@@ -2,13 +2,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import '../../domain/entities/fleet_history_point.dart';
-import '../../domain/entities/geo_point.dart';
-import '../../domain/entities/vehicle_telemetry.dart';
-import '../cubit/fleet_map_state.dart';
-import '../models/geofence_drawing_draft.dart';
-import '../utils/history_playback.dart';
-import 'geofence_map_overlays.dart';
+import 'package:client/src/features/history/domain/entities/fleet_history_point.dart';
+import 'package:client/src/core/domain/entities/geo_point.dart';
+import 'package:client/src/features/tracking/domain/entities/vehicle_telemetry.dart';
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_state.dart';
+import 'package:client/src/features/geofences/presentation/models/geofence_drawing_draft.dart';
+import 'package:client/src/features/history/presentation/utils/history_playback.dart';
+import 'package:client/src/features/geofences/presentation/widgets/geofence_map_overlays.dart';
 
 class FleetMapCanvas extends StatelessWidget {
   const FleetMapCanvas({
@@ -37,37 +37,31 @@ class FleetMapCanvas extends StatelessWidget {
   final ValueChanged<GoogleMapController> onMapCreated;
 
   @override
-  Widget build(BuildContext context) => GoogleMap(
-    initialCameraPosition: const CameraPosition(target: _cairo, zoom: 12.5),
-    markerType: kIsWeb
-        ? GoogleMapMarkerType.advancedMarker
-        : GoogleMapMarkerType.marker,
-    mapId: kIsWeb
-        ? const String.fromEnvironment(
-            'GOOGLE_MAPS_MAP_ID',
-            defaultValue: 'DEMO_MAP_ID',
-          )
-        : null,
-    markers: _markers(),
-    circles: GeofenceMapOverlays.circles(state.geofences),
-    polygons: {
-      ...GeofenceMapOverlays.polygons(state.geofences),
-      if (drawingMode == GeofenceDrawingMode.polygon &&
-          polygonDraft.length >= 3)
-        Polygon(
-          polygonId: const PolygonId('geofence-draft-fill'),
-          points: polygonDraft,
-          fillColor: const Color(0xFFB9742D).withValues(alpha: 0.12),
-          strokeColor: const Color(0xFFB9742D),
-          strokeWidth: 3,
-        ),
-    },
-    polylines: _polylines(),
-    onTap: onTap,
-    mapToolbarEnabled: false,
-    myLocationButtonEnabled: false,
-    onMapCreated: onMapCreated,
-  );
+  Widget build(BuildContext context) {
+    return GoogleMap(
+      initialCameraPosition: const CameraPosition(target: _cairo, zoom: 12.5),
+      markerType: GoogleMapMarkerType.marker,
+      markers: _markers(),
+      circles: GeofenceMapOverlays.circles(state.geofences),
+      polygons: {
+        ...GeofenceMapOverlays.polygons(state.geofences),
+        if (drawingMode == GeofenceDrawingMode.polygon &&
+            polygonDraft.length >= 3)
+          Polygon(
+            polygonId: const PolygonId('geofence-draft-fill'),
+            points: polygonDraft,
+            fillColor: const Color(0xFFB9742D).withValues(alpha: 0.12),
+            strokeColor: const Color(0xFFB9742D),
+            strokeWidth: 3,
+          ),
+      },
+      polylines: _polylines(),
+      onTap: onTap,
+      mapToolbarEnabled: false,
+      myLocationButtonEnabled: false,
+      onMapCreated: onMapCreated,
+    );
+  }
 
   Set<Marker> _markers() {
     final playbackDeviceId = state.historyPlaybackDeviceId;

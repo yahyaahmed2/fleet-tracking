@@ -2,13 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../domain/entities/vehicle_telemetry.dart';
-import '../cubit/fleet_map_state.dart';
-import '../models/geofence_drawing_draft.dart';
-import 'fleet_panel.dart';
-import 'follow_control.dart';
-import 'geofence_drawing_toolbar.dart';
-import 'history_day_launcher.dart';
+import 'package:client/src/features/tracking/domain/entities/vehicle_telemetry.dart';
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_state.dart';
+import 'package:client/src/features/geofences/presentation/models/geofence_drawing_draft.dart';
+
+import 'package:client/src/features/devices/presentation/widgets/fleet_panel.dart';
+import 'package:client/src/features/tracking/presentation/widgets/follow_control.dart';
+import 'package:client/src/features/geofences/presentation/widgets/geofence_drawing_toolbar.dart';
+import 'package:client/src/features/history/presentation/widgets/history_day_launcher.dart';
+
 import 'map_header.dart';
 
 class LiveOverlays extends StatelessWidget {
