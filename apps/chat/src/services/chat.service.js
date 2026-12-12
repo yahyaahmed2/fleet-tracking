@@ -39,3 +39,24 @@ export async function createDirectChat(userId, participantId) {
     const chat = await ChatModel.create({ users: [currentUserId, otherUserId] });
     return { chat, created: true };
 }
+
+export async function searchChatParticipants(query, userId) {
+    const search = typeof query === "string" ? query.trim() : "";
+    if (search.length < 2 || search.length > 80) {
+        throw createChatError("Search must be between 2 and 80 characters.", 400);
+    }
+
+    const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const users = await mongoose.connection.collection("users").find(
+        {
+            _id: { $ne: new mongoose.Types.ObjectId(userId) },
+            email: { $regex: `^${escapedSearch.toLowerCase()}` }
+        },
+        { projection: { _id: 1, email: 1 } }
+    ).sort({ email: 1 }).limit(20).toArray();
+
+    return users.map((user) => ({
+        id: user._id.toString(),
+        email: user.email
+    }));
+}

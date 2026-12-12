@@ -5,6 +5,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import 'package:client/src/features/admin_users/data/models/admin_user_model.dart';
+import 'package:client/src/features/chat/data/chat_remote_data_source.dart';
+import 'package:client/src/features/chat/presentation/pages/chat_page.dart';
 import 'package:client/src/features/tracking/domain/entities/vehicle_telemetry.dart';
 import 'package:client/src/features/fleet/presentation/controllers/fleet_map_page_controller.dart';
 import 'package:client/src/features/fleet/presentation/cubit/fleet_map_cubit.dart';
@@ -25,6 +27,7 @@ class FleetMapPage extends StatefulWidget {
   const FleetMapPage({
     super.key,
     required this.socketUrl,
+    required this.chatDataSource,
     required this.loadUsers,
     required this.createUser,
     this.roleActions,
@@ -32,6 +35,7 @@ class FleetMapPage extends StatefulWidget {
   });
 
   final String socketUrl;
+  final ChatRemoteDataSource chatDataSource;
   final Future<List<AdminUserModel>> Function() loadUsers;
   final Future<AdminUserModel> Function({
     required String email,
@@ -110,6 +114,7 @@ class _FleetMapPageState extends State<FleetMapPage>
                     onSelectWorkspace: (workspace) =>
                         _selectWorkspace(context, workspace, state),
                     onManageGeofences: () => _openGeofences(context, state),
+                    onOpenChat: _openChat,
                     onSignOut: widget.onSignOut,
                   ),
                 Expanded(
@@ -247,6 +252,8 @@ class _FleetMapPageState extends State<FleetMapPage>
                     onDestinationSelected: (index) {
                       if (index == 2) {
                         _openGeofences(context, state);
+                      } else if (index == 5) {
+                        _openChat();
                       } else {
                         _selectWorkspace(context, switch (index) {
                           0 => FleetWorkspace.liveMap,
@@ -278,6 +285,10 @@ class _FleetMapPageState extends State<FleetMapPage>
                         icon: Icon(Icons.people_outline),
                         label: 'Users',
                       ),
+                      NavigationDestination(
+                        icon: Icon(Icons.chat_bubble_outline),
+                        label: 'Chats',
+                      ),
                     ],
                   ),
           );
@@ -307,6 +318,14 @@ class _FleetMapPageState extends State<FleetMapPage>
       _controller.geofenceActions.openManager(
         context,
         _controller.drawingController,
+      ),
+    );
+  }
+
+  void _openChat() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChatPage(dataSource: widget.chatDataSource),
       ),
     );
   }

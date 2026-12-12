@@ -47,7 +47,7 @@ export async function getChatMessages(chatId, userId, skip, limit) {
         limit > 100
     ) {
         throw createMessageError("Invalid message history request.", 400);
-    }3
+    }
 
     const chat = await ChatModel.exists({ _id: chatId, users: userId });
     if (!chat) {

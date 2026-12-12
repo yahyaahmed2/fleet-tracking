@@ -15,6 +15,7 @@ import '../features/auth/presentation/pages/auth_page.dart';
 import '../features/admin_users/data/data_sources/admin_users_remote_data_source.dart';
 import '../features/roles/data/data_sources/admin_roles_remote_data_source.dart';
 import '../features/fleet/presentation/pages/fleet_map_page.dart';
+import '../features/chat/data/chat_remote_data_source.dart';
 import '../features/roles/presentation/widgets/roles_workspace.dart';
 
 class FleetApp extends StatefulWidget {
@@ -90,6 +91,7 @@ class _FleetAppState extends State<FleetApp> {
       create: (_) => createFleetMapCubit(_config, session.token)..initialize(),
       child: FleetMapPage(
         socketUrl: _config.socketUrl,
+        chatDataSource: ChatRemoteDataSource(dio: dio),
         loadUsers: adminUsers.fetchUsers,
         createUser: adminUsers.createUser,
         roleActions: roleActions,

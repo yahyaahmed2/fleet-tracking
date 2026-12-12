@@ -7,6 +7,7 @@ void main() {
   testWidgets('shows workspace navigation including devices', (tester) async {
     FleetWorkspace? selectedWorkspace;
     var signedOut = false;
+    var openedChat = false;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -17,6 +18,7 @@ void main() {
                 workspace: FleetWorkspace.liveMap,
                 onSelectWorkspace: (workspace) => selectedWorkspace = workspace,
                 onManageGeofences: () {},
+                onOpenChat: () => openedChat = true,
                 onSignOut: () => signedOut = true,
               ),
               const Expanded(child: SizedBox()),
@@ -31,12 +33,15 @@ void main() {
     expect(find.text('Geofences'), findsOneWidget);
     expect(find.text('Users'), findsOneWidget);
     expect(find.text('Devices'), findsOneWidget);
+    expect(find.text('Chats'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
 
     await tester.tap(find.text('Devices'));
     expect(selectedWorkspace, FleetWorkspace.devices);
     await tester.tap(find.text('Users'));
     expect(selectedWorkspace, FleetWorkspace.users);
+    await tester.tap(find.text('Chats'));
+    expect(openedChat, isTrue);
 
     await tester.tap(find.text('Sign out'));
 

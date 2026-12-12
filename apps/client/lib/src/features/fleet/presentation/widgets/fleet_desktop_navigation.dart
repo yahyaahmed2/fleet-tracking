@@ -8,12 +8,14 @@ class FleetDesktopNavigation extends StatelessWidget {
     required this.workspace,
     required this.onSelectWorkspace,
     required this.onManageGeofences,
+    required this.onOpenChat,
     this.onSignOut,
   });
 
   final FleetWorkspace workspace;
   final ValueChanged<FleetWorkspace> onSelectWorkspace;
   final VoidCallback onManageGeofences;
+  final VoidCallback onOpenChat;
   final VoidCallback? onSignOut;
 
   @override
@@ -111,6 +113,12 @@ class FleetDesktopNavigation extends StatelessWidget {
           label: 'Users',
           selected: workspace == FleetWorkspace.users,
           onTap: () => onSelectWorkspace(FleetWorkspace.users),
+          compact: _isCompact(context),
+        ),
+        _NavigationItem(
+          icon: Icons.chat_bubble_outline,
+          label: 'Chats',
+          onTap: onOpenChat,
           compact: _isCompact(context),
         ),
         const Spacer(),

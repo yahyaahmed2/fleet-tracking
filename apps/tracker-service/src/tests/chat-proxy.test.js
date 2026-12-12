@@ -121,3 +121,34 @@ test("forwards authenticated message sends to the chat service", async () => {
         data: { _id: "message-1", content: "Hello" }
     });
 });
+
+test("forwards participant search through the authenticated chat proxy", async () => {
+    const result = makeResponse();
+    const handler = createChatProxyHandler(async (url, options) => {
+        assert.equal(
+            url,
+            "http://localhost:3100/api/chat/participants?query=alex%40example.com"
+        );
+        assert.deepEqual(options, {
+            method: "GET",
+            headers: { authorization: "Bearer user-token" }
+        });
+        return {
+            status: 200,
+            json: async () => ({
+                data: [{ id: "user-2", email: "alex@example.com" }]
+            })
+        };
+    });
+
+    await handler({
+        method: "GET",
+        originalUrl: "/api/chat/participants?query=alex%40example.com",
+        get: () => "Bearer user-token"
+    }, result.response);
+
+    assert.equal(result.statusCode, 200);
+    assert.deepEqual(result.body, {
+        data: [{ id: "user-2", email: "alex@example.com" }]
+    });
+});

@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:either_dart/either.dart';
+import 'package:dio/dio.dart';
 import 'package:client/main.dart';
 import 'package:client/src/core/errors/failure.dart';
 import 'package:client/src/features/admin_users/data/models/admin_user_model.dart';
+import 'package:client/src/features/chat/data/chat_remote_data_source.dart';
 import 'package:client/src/features/devices/domain/entities/fleet_device.dart';
 import 'package:client/src/features/geofences/domain/entities/fleet_geofence.dart';
 import 'package:client/src/features/history/domain/entities/fleet_history_point.dart';
@@ -168,6 +170,7 @@ Widget _fleetMap(_FakeFleetRepositories repository) => BlocProvider(
   create: (_) => _cubit(repository)..initialize(),
   child: FleetMapPage(
     socketUrl: 'http://localhost:3000',
+    chatDataSource: ChatRemoteDataSource(dio: Dio()),
     loadUsers: () async => [],
     createUser: ({required email, required password}) async => AdminUserModel(
       id: 'user-id',

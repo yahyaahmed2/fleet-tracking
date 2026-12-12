@@ -335,6 +335,7 @@ For local development, set the service URLs in each `.env` file to use
 | `GET` | `/health` | Readiness status for MongoDB and RabbitMQ connectivity |
 | `POST` | `/api/auth/signup` | Create an account; optional JSON `invitationCode` grants access to configured devices |
 | `POST` | `/api/auth/login` | Exchange email/password for a JWT access token |
+| `GET` | `/api/chat/participants?query=` | Search other users by email prefix |
 | `POST` | `/api/chats` | Create or retrieve a direct chat through the chat service (`participantId`) |
 | `GET` | `/api/chats/:chatId/messages` | Read paginated chat history through the chat service (`page`, `limit`) |
 | `POST` | `/api/chats/:chatId/messages` | Send a message through the chat service (`content`) |
@@ -353,6 +354,10 @@ Tracker forwards authenticated chat and message HTTP requests to the chat
 service, preserving the bearer token. Set `CHAT_SERVICE_URL` to the chat service
 base URL; it defaults to `http://localhost:3100` for local development. The
 chat service must be running and reachable by Tracker.
+The Flutter chat page searches by email, creates or reuses a direct chat, and
+loads/sends messages through Tracker. It refreshes the open conversation over
+HTTP every three seconds; chat Socket.IO delivery through Tracker is not yet
+implemented.
 
 Invalid JSON and schema-invalid telemetry is preserved in the durable
 `telemetry_dead_letter_queue`. The original queue message is acknowledged only
