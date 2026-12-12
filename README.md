@@ -226,7 +226,11 @@ your development machine or network.
 
 ### Running backend and infrastructure with Docker Compose
 
-Compose starts MongoDB, RabbitMQ, Redis, the tracker service, and the simulator. The Flutter client is run separately. Copy the service environment files first, then start the stack:
+Compose starts MongoDB, RabbitMQ, Redis, the tracker service, the internal chat
+service, and the simulator. Chat reuses the tracker environment file so both
+services verify the same JWT secret; it is reachable by Tracker at
+`http://chat:3100` and is not published directly to the host. The Flutter client
+is run separately. Copy the service environment files first, then start the stack:
 
 ```bash
 docker compose up --build -d
@@ -244,7 +248,7 @@ If the stack was already running, recreate the containers so the guest access
 configuration and application URLs take effect:
 
 ```bash
-docker compose up --build -d --force-recreate rabbitmq tracker-service simulator
+docker compose up --build -d --force-recreate rabbitmq chat tracker-service simulator
 ```
 
 The broker health check verifies that the configured account can authenticate
@@ -256,7 +260,7 @@ Verify service status and follow the backend logs:
 
 ```bash
 docker compose ps
-docker compose logs -f simulator tracker-service
+docker compose logs -f simulator tracker-service chat
 ```
 
 The simulator log should report a RabbitMQ connection and telemetry publishing; the tracker log should report MongoDB and RabbitMQ connections and saved telemetry.

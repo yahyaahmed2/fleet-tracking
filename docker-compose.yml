@@ -55,6 +55,7 @@ services:
       - apps/tracker-service/.env
     environment:
       REDIS_URL: redis://redis:6379
+      CHAT_SERVICE_URL: http://chat:3100
     ports:
       - "3000:3000"
     depends_on:
@@ -62,6 +63,39 @@ services:
         condition: service_healthy
       mongodb:
         condition: service_healthy
+      chat:
+        condition: service_healthy
+    networks:
+      - fleet-net
+    restart: unless-stopped
+
+  chat:
+    build:
+      context: .
+      dockerfile: apps/chat/Dockerfile
+    env_file:
+      - apps/tracker-service/.env
+    environment:
+      MONGO_URL: mongodb://mongodb:27017/fleet
+      REDIS_URL: redis://redis:6379
+      PORT: 3100
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3100/health').then((response) => { if (!response.ok) process.exitCode = 1; }).catch(() => { process.exitCode = 1; })"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     networks:
       - fleet-net
     restart: unless-stopped
