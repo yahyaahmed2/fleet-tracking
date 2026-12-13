@@ -4,6 +4,7 @@ import { fetchRoadRoute } from './route.service.js';
 import { connectRabbitMQ, getChannel } from '../messaging/rabbitmq/publisher.js';
 
 const simulatedDevices = new Map();
+const confirmedTrackerDeviceIds = new Set();
 let lastUpdate = Date.now();
 let publishing = false;
 let consumerChannel;
@@ -46,6 +47,50 @@ export function registerInitialDevices(devices) {
   for (const device of devices) simulatedDevices.set(device.id, device);
 }
 
+export async function reconcileTrackerDevices(trackerDevices, routeConfigs) {
+  const trackerDevicesById = new Map(trackerDevices.map((device) => [device.id, device]));
+  let removed = 0;
+  let added = 0;
+
+  for (const [deviceId, simulatedDevice] of simulatedDevices) {
+    const trackerDevice = trackerDevicesById.get(deviceId);
+    if (!trackerDevice) {
+      if (confirmedTrackerDeviceIds.has(deviceId)) {
+        simulatedDevices.delete(deviceId);
+        removed += 1;
+      }
+      continue;
+    }
+    confirmedTrackerDeviceIds.add(deviceId);
+    simulatedDevice.imei = trackerDevice.imei;
+  }
+
+  const missingDevices = routeConfigs.filter((config) =>
+    trackerDevicesById.has(config.id) && !simulatedDevices.has(config.id)
+  );
+  const routeResults = await Promise.allSettled(missingDevices.map(async (config) => {
+    const trackerDevice = trackerDevicesById.get(config.id);
+    const route = await fetchRoadRoute(config.start, config.end);
+    if (!Array.isArray(route) || route.length < 2) {
+      throw new Error(`Tracker device ${config.id} has no usable simulation route.`);
+    }
+    return createSimulatedDevice({ ...config, imei: trackerDevice.imei }, route, Date.now());
+  }));
+
+  for (let index = 0; index < routeResults.length; index += 1) {
+    const result = routeResults[index];
+    if (result.status === 'fulfilled') {
+      simulatedDevices.set(result.value.id, result.value);
+      confirmedTrackerDeviceIds.add(result.value.id);
+      added += 1;
+    } else {
+      console.error(`Could not initialize Tracker device ${missingDevices[index].id}:`, result.reason);
+    }
+  }
+
+  return { added, removed };
+}
+
 async function handleCommand(channel, message) {
   try {
     const command = JSON.parse(message.content.toString());
@@ -53,6 +98,7 @@ async function handleCommand(channel, message) {
     const route = await fetchRoadRoute(command.start, command.end);
     const device = createSimulatedDevice({ id: command.deviceId, imei: command.imei, speed: 40, battery: 100 }, route, Date.now());
     simulatedDevices.set(device.id, device);
+    confirmedTrackerDeviceIds.add(device.id);
     channel.ack(message);
   } catch (error) {
     console.error('Failed to process simulator command:', error);

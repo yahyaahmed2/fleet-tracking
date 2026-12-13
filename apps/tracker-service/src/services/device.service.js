@@ -65,3 +65,14 @@ export async function getDevices(accessFilter) {
 
     return devices;
 }
+
+export async function getSimulatorDevices() {
+    const devices = await DeviceModel.find({}, { _id: 1, imei: 1 })
+        .sort({ _id: 1 })
+        .lean();
+
+    return devices.map((device) => ({
+        id: device._id,
+        imei: device.imei
+    }));
+}

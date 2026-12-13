@@ -1,4 +1,4 @@
-import { getDevices } from "../services/device.service.js";
+import { getDevices, getSimulatorDevices } from "../services/device.service.js";
 import { DeviceModel } from "../models/device.model.js";
 import amqp from "amqplib";
 import { RABBITMQ_URL, SIMULATOR_COMMAND_QUEUE } from "../config/rabbitmq.js";
@@ -23,6 +23,17 @@ export async function getDevicesHandler(request, response) {
     catch (error) {
         console.error("Failed to fetch devices:", error);
         response.status(500).json({ error: "Failed to fetch devices." });
+    }
+}
+
+export async function getSimulatorDevicesHandler(_request, response) {
+    try {
+        const devices = await getSimulatorDevices();
+        response.json({ data: devices });
+    }
+    catch (error) {
+        console.error("Failed to fetch simulator devices:", error);
+        response.status(500).json({ error: "Failed to fetch simulator devices." });
     }
 }
 

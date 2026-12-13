@@ -30,11 +30,13 @@ A local fleet tracking prototype with a Node.js API gateway, tracker service, te
 
 [ Simulator ] ── telemetry ──► [ RabbitMQ ] ── telemetry ──► [ Tracker ]
 [ Simulator ] ◄── command ──── [ RabbitMQ ] ◄── command ───── [ Tracker ]
+[ Simulator ] ◄──── device list (HTTP, every minute) ───────── [ Tracker ]
 ```
 
 ### Architectural Principles
 - **Decoupled Producers**: The simulator operates independently of storage and client layers, publishing strictly to the message broker.
 - **Tracker owns telemetry writes**: The tracker consumes telemetry and stores its history, latest device state, geofences, geofence state, and events. The device creation API also creates an initial device record before asking the simulator to start that device.
+- **Simulator device synchronization**: The simulator fetches device IDs and IMEIs from Tracker's authenticated internal endpoint every minute. Tracker owns device records; the simulator only maintains runtime simulation state and configured routes.
 - **Data Validation**: Strict runtime schema validation using Zod before data persistence or event evaluation.
 
 ---
@@ -88,7 +90,7 @@ tracker serves JSON and Socket.IO, while the simulator publishes telemetry.
 
 ## Tech Stack
 
-- **Backend**: Node.js 24 (ES Modules), Express, Socket.IO 4, `amqplib`, Zod, Mongoose.
+- **Backend**: Node.js 24 (ES Modules), Express, Socket.IO 4, `amqplib`, `node-schedule`, Zod, Mongoose.
 - **Database, Cache & Messaging**: MongoDB 7.0, Redis 7, and RabbitMQ (AMQP).
 - **Client**: Flutter (Web & Mobile), `google_maps_flutter`, `socket_io_client`, `dio`.
 - **Infrastructure**: Docker & Docker Compose.
@@ -198,6 +200,13 @@ least 32 bytes. For example, generate one with
 `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"`.
 Do not use the example placeholder in a deployed environment.
 
+Set `SIMULATOR_SERVICE_TOKEN` to a separate private random value of at least
+32 characters, using the same value in the tracker and simulator environment
+files (including `.env.local` overrides when used). Tracker uses it to protect
+the internal device-list endpoint that the simulator polls once per minute.
+Generate it with the same random-byte command shown above, but use a different
+value from `JWT_SECRET`.
+
 To grant a new account access to existing devices, configure
 `DEVICE_INVITES` as a JSON object mapping private, one-time codes to device
 IDs, for example:
@@ -230,7 +239,8 @@ Compose starts MongoDB, RabbitMQ, Redis, the API gateway, tracker service, the
 internal chat service, and simulator. The gateway is exposed on port 3000 and
 forwards HTTP and Socket.IO WebSocket upgrades to Tracker on its internal port
 3001. Tracker is not published directly to the host. Chat reuses the tracker
-environment file so both services verify the same JWT secret; it is reachable by Tracker at
+environment file so both services verify the same JWT secret; simulator polls
+Tracker over the internal Docker network every minute. Chat is reachable by Tracker at
 `http://chat:3100` and is not published directly to the host. The Flutter client
 is run separately. Copy the service environment files first, then start the stack:
 
@@ -293,8 +303,10 @@ npm run dev --workspace=@fleet/api
 npm run dev --workspace=@fleet/simulator
 ```
 
-For local development, set `PORT=3001` in the tracker `.env.local`. The API
-gateway defaults to `http://localhost:3001` for its tracker upstream. Keep the
+For local development, set `PORT=3001` in the tracker `.env.local`. Set the
+same `SIMULATOR_SERVICE_TOKEN` in both the tracker and simulator `.env.local`
+files. The API gateway defaults to `http://localhost:3001` for its tracker
+upstream, and the simulator defaults to the same Tracker URL. Keep the
 tracker's other service URLs set to `localhost` rather than Compose service
 names.
 

@@ -122,9 +122,12 @@ services:
       - apps/simulator/.env
     environment:
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      TRACKER_SERVICE_URL: http://tracker-service:3001
     depends_on:
       rabbitmq:
         condition: service_healthy
+      tracker-service:
+        condition: service_started
     networks:
       - fleet-net
     restart: unless-stopped
