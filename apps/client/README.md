@@ -12,23 +12,25 @@ flutter run -d chrome
 ```
 
 For a mobile emulator, run `flutter devices` and pass its device ID to
-`flutter run -d <device-id>`. The tracker service must be running and reachable
-from the target device.
+`flutter run -d <device-id>`. The API gateway must be reachable from the target
+device; Tracker is reached through the gateway.
 
 The default API and Socket.IO URL is `http://127.0.0.1:3000`, except on the
 Android emulator where it is `http://10.0.2.2:3000`. Set URLs at build/run time
-for a phone, another host, or a deployed app:
+for a phone, another host, or a deployed app. Both endpoints should use the
+API gateway:
 
 ```sh
 flutter run -d chrome \
-  --dart-define=TRACKER_API_URL=http://<tracker-host>:3000 \
-  --dart-define=TRACKER_SOCKET_URL=http://<tracker-host>:3000
+  --dart-define=TRACKER_API_URL=http://<api-host>:3000 \
+  --dart-define=TRACKER_SOCKET_URL=http://<api-host>:3000
 ```
 
-For Flutter Web, configure the tracker service's `API_CORS_ORIGIN` to allow the
-origin serving the client. The web map uses the Google Maps JavaScript API key
-configured in `web/index.html`; restrict that key to the Maps JavaScript API and
-your allowed HTTP referrers. Android and iOS require platform-specific API keys.
+For Flutter Web, configure the tracker service's `API_CORS_ORIGIN` and
+`SOCKET_CORS_ORIGIN` to allow the origin serving the client. The web map uses
+the Google Maps JavaScript API key configured in `web/index.html`; restrict that
+key to the Maps JavaScript API and your allowed HTTP referrers. Android and iOS
+require platform-specific API keys.
 
 ## Code layout
 

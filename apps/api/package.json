@@ -1,0 +1,11 @@
+{
+  "name": "@fleet/api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env.local --watch src/index.js",
+    "start": "node src/index.js",
+    "test": "node --test"
+  }
+}

@@ -1,6 +1,6 @@
 # Fleet Tracking — Live Map, Playback & Geofences
 
-A local fleet tracking prototype with a Node.js telemetry simulator and tracker service, RabbitMQ, MongoDB, Redis, Socket.IO, and a Flutter client. The simulator publishes vehicle positions every two seconds; the tracker validates and stores them, serves history and geofence APIs, and streams position and geofence updates to connected clients.
+A local fleet tracking prototype with a Node.js API gateway, tracker service, telemetry simulator, RabbitMQ, MongoDB, Redis, Socket.IO, and a Flutter client. The API gateway forwards HTTP requests to Tracker; the simulator publishes vehicle positions every two seconds; Tracker validates and stores them, serves history and geofence APIs, and streams position and geofence updates directly to connected clients.
 
 ---
 
@@ -19,18 +19,17 @@ A local fleet tracking prototype with a Node.js telemetry simulator and tracker 
 ## Architecture Overview
 
 ```
-[ Device Simulator ]
-        │
-        │ (AMQP / Telemetry Stream)
-        ▼
-   [ RabbitMQ ] ──(DLQ)──► [ Invalid Payload Queue ]
-        │
-        │ (Consume & Validate)
-        ▼
- [ Tracker Service ]
-        ├───► [ MongoDB ] (Time-series data & Device State)
-        ├───► [ Redis ] (Short-lived device-list cache)
-        └───► [ Socket.IO Server ] ──► [ Flutter Client (Web/Mobile) ]
+[ Flutter Client ] ── HTTP / Socket.IO ──► [ API Service :3000 ]
+                                                  │
+                                    HTTP / WebSocket proxy
+                                                  ▼
+                                          [ Tracker :3001 ]
+                                                                    ├──► [ MongoDB ]
+                                                                    ├──► [ Redis ]
+                                                                    └──► [ Chat Service ]
+
+[ Simulator ] ── telemetry ──► [ RabbitMQ ] ── telemetry ──► [ Tracker ]
+[ Simulator ] ◄── command ──── [ RabbitMQ ] ◄── command ───── [ Tracker ]
 ```
 
 ### Architectural Principles
@@ -47,6 +46,7 @@ Monorepo architecture managed with standard package tooling:
 ```text
 .
 ├── apps/
+│   ├── api/              # HTTP gateway to the tracker service
 │   ├── simulator/
 │   │   └── src/
 │   │       ├── index.js
@@ -226,9 +226,11 @@ your development machine or network.
 
 ### Running backend and infrastructure with Docker Compose
 
-Compose starts MongoDB, RabbitMQ, Redis, the tracker service, the internal chat
-service, and the simulator. Chat reuses the tracker environment file so both
-services verify the same JWT secret; it is reachable by Tracker at
+Compose starts MongoDB, RabbitMQ, Redis, the API gateway, tracker service, the
+internal chat service, and simulator. The gateway is exposed on port 3000 and
+forwards HTTP and Socket.IO WebSocket upgrades to Tracker on its internal port
+3001. Tracker is not published directly to the host. Chat reuses the tracker
+environment file so both services verify the same JWT secret; it is reachable by Tracker at
 `http://chat:3100` and is not published directly to the host. The Flutter client
 is run separately. Copy the service environment files first, then start the stack:
 
@@ -248,7 +250,7 @@ If the stack was already running, recreate the containers so the guest access
 configuration and application URLs take effect:
 
 ```bash
-docker compose up --build -d --force-recreate rabbitmq chat tracker-service simulator
+docker compose up --build -d --force-recreate rabbitmq chat tracker-service api simulator
 ```
 
 The broker health check verifies that the configured account can authenticate
@@ -260,7 +262,7 @@ Verify service status and follow the backend logs:
 
 ```bash
 docker compose ps
-docker compose logs -f simulator tracker-service chat
+docker compose logs -f api tracker-service simulator chat
 ```
 
 The simulator log should report a RabbitMQ connection and telemetry publishing; the tracker log should report MongoDB and RabbitMQ connections and saved telemetry.
@@ -287,11 +289,14 @@ Install workspace dependencies, then run each process in a separate terminal:
 ```bash
 npm install
 npm run dev --workspace=@fleet/tracker-service
+npm run dev --workspace=@fleet/api
 npm run dev --workspace=@fleet/simulator
 ```
 
-For local development, set the service URLs in each `.env` file to use
-`localhost` rather than the Compose service names.
+For local development, set `PORT=3001` in the tracker `.env.local`. The API
+gateway defaults to `http://localhost:3001` for its tracker upstream. Keep the
+tracker's other service URLs set to `localhost` rather than Compose service
+names.
 
 ---
 
@@ -309,7 +314,7 @@ For local development, set the service URLs in each `.env` file to use
 
 3. Run on the desired target platform:
 
-   The client is not a Compose service. Configure tracker URLs for the device running Flutter. Defaults are `http://127.0.0.1:3000` for web and most targets, and `http://10.0.2.2:3000` on an Android emulator. For a physical phone, use the host computer's reachable LAN address. The tracker must allow the web app origin through `API_CORS_ORIGIN`.
+   The client is not a Compose service. HTTP and Socket.IO both use the API gateway on port 3000. Defaults use `127.0.0.1` for web and most targets and `10.0.2.2` on an Android emulator. For a physical phone, use the host computer's reachable LAN address. Tracker must allow the web app origin through `API_CORS_ORIGIN` and `SOCKET_CORS_ORIGIN`.
 
    The Google Maps view and JavaScript API loader are disabled on web for now. Android and iOS still require their platform-specific Maps API keys. Do not commit production keys.
 
@@ -348,7 +353,7 @@ For local development, set the service URLs in each `.env` file to use
 | `GET` | `/api/geofence-events` | Retrieves alert history only for the signed-in user's devices |
 
 Geofence management also supports `GET /api/geofences/:id`, `PATCH /api/geofences/:id`, `DELETE /api/geofences/:id`, and `PUT /api/geofences/:id/devices` to replace assigned devices. Circle coordinates use `{ "center": { "lat": ..., "lng": ... }, "radiusMeters": ... }`; polygon vertices use `[longitude, latitude]` pairs.
-All `/api` endpoints except signup and login require an `Authorization: Bearer <token>` header. Socket.IO connections provide the same token in `auth.token`; live updates are emitted only to the owner of the updated device.
+All `/api` endpoints except signup and login require an `Authorization: Bearer <token>` header. API Service forwards HTTP requests and Socket.IO WebSocket upgrades to Tracker. The socket handshake provides the same token in `auth.token`; live updates are emitted only to the owner of the updated device.
 
 Tracker forwards authenticated chat and message HTTP requests to the chat
 service, preserving the bearer token. Set `CHAT_SERVICE_URL` to the chat service
