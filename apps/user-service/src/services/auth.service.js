@@ -4,7 +4,7 @@ import { UserModel } from "../models/user.model.js";
 import { DeviceModel } from "../models/device.model.js";
 import { DeviceInviteModel } from "../models/device-invite.model.js";
 import { getRoleByName } from "../models/role.model.js";
-import { assertJwtSecretConfigured, createAccessToken } from "./auth-token.service.js";
+import { assertJwtSecretConfigured, createAccessToken } from "@fleet/shared/src/auth-token.js";
 
 const scrypt = promisify(scryptCallback);
 const PASSWORD_KEY_LENGTH = 64;

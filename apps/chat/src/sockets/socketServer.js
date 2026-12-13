@@ -4,7 +4,7 @@ import { Server } from "socket.io";
 import { pubClient, subClient } from "../config/redis.js";
 import { ChatModel } from "../models/chat.model.js";
 import { createMessage } from "../services/message.service.js";
-import { verifyAccessToken } from "../../../tracker-service/src/services/auth-token.service.js";
+import { verifyAccessToken } from "@fleet/shared/src/auth-token.js";
 
 let socketServer;
 

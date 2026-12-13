@@ -7,5 +7,9 @@
     "dev": "node --env-file-if-exists=.env.local --watch src/index.js",
     "start": "node src/index.js",
     "test": "node --test"
+  },
+  "dependencies": {
+    "socket.io": "^4.8.1",
+    "socket.io-client": "^4.8.1"
   }
 }

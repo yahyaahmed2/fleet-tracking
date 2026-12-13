@@ -55,15 +55,41 @@ services:
       - apps/tracker-service/.env
     environment:
       REDIS_URL: redis://redis:6379
-      CHAT_SERVICE_URL: http://chat:3100
+      API_SERVICE_URL: http://api:3000
       PORT: 3001
     depends_on:
       rabbitmq:
         condition: service_healthy
       mongodb:
         condition: service_healthy
-      chat:
+    networks:
+      - fleet-net
+    restart: unless-stopped
+
+  user-service:
+    build:
+      context: .
+      dockerfile: apps/user-service/Dockerfile
+    env_file:
+      - apps/tracker-service/.env
+    environment:
+      MONGO_URL: mongodb://mongodb:27017/fleet
+      PORT: 3002
+    depends_on:
+      mongodb:
         condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3002/health').then((response) => { if (!response.ok) process.exitCode = 1; }).catch(() => { process.exitCode = 1; })"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     networks:
       - fleet-net
     restart: unless-stopped
@@ -72,13 +98,22 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
+    env_file:
+      - apps/tracker-service/.env
     environment:
       PORT: 3000
       TRACKER_SERVICE_URL: http://tracker-service:3001
+      USER_SERVICE_URL: http://user-service:3002
+      CHAT_SERVICE_URL: http://chat:3100
     ports:
       - "3000:3000"
     depends_on:
-      - tracker-service
+      tracker-service:
+        condition: service_started
+      user-service:
+        condition: service_healthy
+      chat:
+        condition: service_healthy
     networks:
       - fleet-net
     restart: unless-stopped

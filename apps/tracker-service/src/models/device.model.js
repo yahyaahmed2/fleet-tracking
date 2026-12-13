@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 
 const DeviceSchema = new mongoose.Schema({
     _id: { type: String, required: true },
-    ownerId: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true },
+    ownerId: { type: mongoose.Schema.Types.ObjectId, index: true },
     name: { type: String, required: true },
     imei: { type: String, required: true },
     lastSeenAt: { type: Date, required: true },
@@ -13,9 +13,9 @@ const DeviceSchema = new mongoose.Schema({
     speed: { type: Number, required: true },
     heading: { type: Number, required: true },
     ignition: { type: Boolean, required: true },
-    role: {type: mongoose.Schema.Types.ObjectId}
+    deletedAt: { type: Date }
 }, { timestamps: true });
 
 DeviceSchema.index({ lastPosition: "2dsphere" });
 
-export const DeviceModel = mongoose.model("Device", DeviceSchema);
+export const DeviceModel = mongoose.models.Device || mongoose.model("Device", DeviceSchema);

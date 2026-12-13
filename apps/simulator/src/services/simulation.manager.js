@@ -38,7 +38,7 @@ async function attachCommandConsumer(channel) {
   await channel.assertQueue('simulator_commands', { durable: true });
   await channel.consume('simulator_commands', (message) => {
     if (!message) return;
-    void handleCommand(channel, message);
+    void handleSimulationCommand(channel, message);
   });
   consumerChannel = channel;
 }
@@ -91,17 +91,37 @@ export async function reconcileTrackerDevices(trackerDevices, routeConfigs) {
   return { added, removed };
 }
 
-async function handleCommand(channel, message) {
+export async function handleSimulationCommand(channel, message) {
   try {
     const command = JSON.parse(message.content.toString());
-    if (command.action !== 'START_SIMULATION') { channel.ack(message); return; }
-    const route = await fetchRoadRoute(command.start, command.end);
-    const device = createSimulatedDevice({ id: command.deviceId, imei: command.imei, speed: 40, battery: 100 }, route, Date.now());
-    simulatedDevices.set(device.id, device);
-    confirmedTrackerDeviceIds.add(device.id);
+    if (command.action === 'START_SIMULATION') {
+      const route = await fetchRoadRoute(command.start, command.end);
+      const device = createSimulatedDevice({ id: command.deviceId, imei: command.imei, speed: 40, battery: 100 }, route, Date.now());
+      simulatedDevices.set(device.id, device);
+      confirmedTrackerDeviceIds.add(device.id);
+    } else if (command.action === 'STOP_SIMULATION') {
+      simulatedDevices.delete(command.deviceId);
+      confirmedTrackerDeviceIds.delete(command.deviceId);
+    } else {
+      throw new Error(`Unsupported simulator command: ${command.action}`);
+    }
+    await replyToCommand(channel, message, { success: true });
     channel.ack(message);
   } catch (error) {
     console.error('Failed to process simulator command:', error);
-    channel.nack(message, false, false);
+    try {
+      await replyToCommand(channel, message, { success: false, error: error.message });
+    } catch (replyError) {
+      console.error('Failed to reply to simulator command:', replyError);
+    }
+    channel.ack(message);
+  }
+}
+
+async function replyToCommand(channel, message, result) {
+  const { replyTo, correlationId } = message.properties;
+  if (replyTo && correlationId) {
+    channel.sendToQueue(replyTo, Buffer.from(JSON.stringify(result)), { correlationId });
+    await channel.waitForConfirms();
   }
 }

@@ -1,7 +1,6 @@
 import { GeofenceEventModel } from "../models/geofence-event.model.js";
 import { GeofenceModel } from "../models/geofence.model.js";
 import { GeofenceStateModel } from "../models/geofence-state.model.js";
-import { DeviceModel } from "../models/device.model.js";
 import { isPointInsideGeofence } from "./geofence.geometry.js";
 
 function isDuplicateKeyError(error) {
@@ -60,12 +59,7 @@ async function initializeDeviceState(deviceId, geofence, isInside, telemetry) {
 }
 
 export async function evaluateGeofences(telemetry) {
-    const device = await DeviceModel.findById(telemetry.deviceId, { ownerId: 1 }).lean();
-    if (!device?.ownerId) {
-        return [];
-    }
     const geofences = await GeofenceModel.find({
-        ownerId: device.ownerId,
         active: true,
         deviceIds: telemetry.deviceId
     }).lean();

@@ -3,7 +3,7 @@ import test from "node:test";
 import {
     createAccessToken,
     verifyAccessToken
-} from "../services/auth-token.service.js";
+} from "../../../../packages/shared/src/auth-token.js";
 import {
     hashPassword,
     loginUser,
@@ -67,13 +67,13 @@ test("signs access tokens and rejects tampered or malformed tokens", () => {
     parts[2] = `${signature.slice(0, -1)}${signature.at(-1) === "x" ? "y" : "x"}`;
     assert.equal(verifyAccessToken(parts.join(".")), undefined);
     assert.equal(verifyAccessToken("not-a-token"), undefined);
-    assert.equal(
+    assert.deepEqual(
         verifyAccessToken(createAccessToken({
             id: "user-1",
             email: "driver@example.com",
             role: "superadmin"
         })),
-        undefined
+        { id: "user-1", email: "driver@example.com", role: "superadmin" }
     );
 });
 

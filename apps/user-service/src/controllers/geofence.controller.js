@@ -9,7 +9,7 @@ import {
     updateGeofence
 } from "../services/geofence.service.js";
 import { listGeofenceEvents } from "../services/geofence-events.service.js";
-import { getDeviceAccessFilter } from "../services/device.service.js";
+import { getDeviceAccess } from "../services/user-access.service.js";
 import {
     validateGeofenceInput,
     validateGeofencePatchInput
@@ -91,7 +91,11 @@ export async function updateGeofenceHandler(request, response) {
         return;
     }
     try {
-        const result = await updateGeofence(request.params.id, request.body, request.user.id);
+        const result = await updateGeofence(
+            request.params.id,
+            request.body,
+            request.user.id
+        );
         if (!result) {
             response.status(404).json({ error: "Geofence not found." });
             return;
@@ -138,7 +142,11 @@ export async function replaceGeofenceDevicesHandler(request, response) {
         return;
     }
     try {
-        const result = await replaceGeofenceDevices(request.params.id, deviceIds, request.user.id);
+        const result = await replaceGeofenceDevices(
+            request.params.id,
+            deviceIds,
+            request.user.id
+        );
         if (!result) {
             response.status(404).json({ error: "Geofence not found." });
             return;
@@ -188,11 +196,9 @@ export async function listGeofenceEventsHandler(request, response) {
         }
     }
     try {
-        const accessibleDevices = await DeviceModel.find(
-            await getDeviceAccessFilter(request.user),
-            { _id: 1 }
-        ).lean();
-        const deviceIds = accessibleDevices.map(({ _id }) => _id);
+        const accessibleDeviceIds = await getDeviceAccess(request.user);
+        const deviceIds = accessibleDeviceIds ??
+            (await DeviceModel.find({}, { _id: 1 }).lean()).map(({ _id }) => _id);
         if (deviceId !== undefined && !deviceIds.includes(deviceId)) {
             response.status(404).json({ error: "Device not found." });
             return;

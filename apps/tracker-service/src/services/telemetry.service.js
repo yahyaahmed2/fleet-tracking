@@ -49,7 +49,6 @@ export function isDuplicateMessageError(error) {
 
 export async function saveTelemetry(telemetry) {
     const recordedAt = new Date(telemetry.recordedAt);
-    await TelemetryModel.create({ ...telemetry, recordedAt });
     const truckNumber = telemetry.deviceId.split("-").at(-1) ?? telemetry.deviceId;
     const isNewer = {
         $cond: [
@@ -58,27 +57,46 @@ export async function saveTelemetry(telemetry) {
             { $gt: [recordedAt, { $toDate: "$lastSeenAt" }] }
         ]
     };
-    await DeviceModel.updateOne({ _id: telemetry.deviceId }, [
-        {
-            $set: {
-                name: { $ifNull: ["$name", `Truck ${truckNumber}`] },
-                imei: { $ifNull: ["$imei", telemetry.imei] },
-                lastSeenAt: {
-                    $cond: [isNewer, recordedAt, { $toDate: "$lastSeenAt" }]
-                },
-                lastPosition: {
-                    $cond: [
-                        isNewer,
-                        { type: "Point", coordinates: [telemetry.lng, telemetry.lat] },
-                        "$lastPosition"
-                    ]
-                },
-                speed: { $cond: [isNewer, telemetry.speed, "$speed"] },
-                heading: { $cond: [isNewer, telemetry.heading, "$heading"] },
-                ignition: { $cond: [isNewer, telemetry.ignition, "$ignition"] }
+    let updateResult;
+    try {
+        updateResult = await DeviceModel.updateOne(
+            { _id: telemetry.deviceId, deletedAt: { $exists: false } },
+            [{
+                $set: {
+                    name: { $ifNull: ["$name", `Truck ${truckNumber}`] },
+                    imei: { $ifNull: ["$imei", telemetry.imei] },
+                    lastSeenAt: {
+                        $cond: [isNewer, recordedAt, { $toDate: "$lastSeenAt" }]
+                    },
+                    lastPosition: {
+                        $cond: [
+                            isNewer,
+                            { type: "Point", coordinates: [telemetry.lng, telemetry.lat] },
+                            "$lastPosition"
+                        ]
+                    },
+                    speed: { $cond: [isNewer, telemetry.speed, "$speed"] },
+                    heading: { $cond: [isNewer, telemetry.heading, "$heading"] },
+                    ignition: { $cond: [isNewer, telemetry.ignition, "$ignition"] }
+                }
             }
+            ],
+            { upsert: true }
+        );
+    } catch (error) {
+        if (error?.code === 11000 &&
+            await DeviceModel.exists({
+                _id: telemetry.deviceId,
+                deletedAt: { $exists: true }
+            })) {
+            return { deleted: true };
         }
-    ], { upsert: true });
+        throw error;
+    }
+    if (updateResult.matchedCount === 0 && updateResult.upsertedCount === 0) {
+        return { deleted: true };
+    }
+    await TelemetryModel.create({ ...telemetry, recordedAt });
     console.log(`Saved telemetry and updated device state for ${telemetry.deviceId}`);
 }
 

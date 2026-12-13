@@ -1,4 +1,4 @@
-import { verifyAccessToken } from "../../../tracker-service/src/services/auth-token.service.js";
+import { verifyAccessToken } from "@fleet/shared/src/auth-token.js";
 
 export function createAuthenticationMiddleware(verifyToken = verifyAccessToken) {
     return (request, response, next) => {

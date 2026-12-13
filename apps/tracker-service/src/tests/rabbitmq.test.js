@@ -39,6 +39,21 @@ test("persists and broadcasts a valid telemetry payload, then acknowledges it", 
         broadcastTelemetryUpdate: (telemetry) => { broadcast.push(telemetry); },
         evaluateGeofences: async () => []
     });
+
+    test("acknowledges but does not publish telemetry for a deleted device", async () => {
+        const { channel, acknowledgements, negativeAcknowledgements } = makeChannel();
+        const broadcast = [];
+        const message = makeMessage(JSON.stringify(validPayload));
+        const handler = createTelemetryMessageHandler(channel, {
+            saveTelemetry: async () => ({ deleted: true }),
+            broadcastTelemetryUpdate: (telemetry) => { broadcast.push(telemetry); },
+            evaluateGeofences: async () => []
+        });
+        await handler(message);
+        assert.deepEqual(acknowledgements, [message]);
+        assert.deepEqual(negativeAcknowledgements, []);
+        assert.deepEqual(broadcast, []);
+    });
     await handler(message);
     assert.deepEqual(saved, [validPayload]);
     assert.deepEqual(broadcast, [validPayload]);

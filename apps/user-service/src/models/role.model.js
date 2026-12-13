@@ -28,7 +28,7 @@ export async function ensureDefaultRoles() {
         RoleModel.findOneAndUpdate(
             { name },
             { $setOnInsert: { name } },
-            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
         ).lean()
     ));
     return Object.fromEntries(roles.map((role) => [role.name, role]));

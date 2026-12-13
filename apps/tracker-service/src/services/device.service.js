@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { DeviceModel } from "../models/device.model.js";
-import RoleModel from "../models/role.model.js";
 import { redisClient } from "../config/redis.js";
 
 const DEVICE_LIST_CACHE_TTL_SECONDS = 2;
@@ -13,24 +12,7 @@ export function buildDeviceListCacheKey(accessFilter) {
     return `devices:list:v1:${digest}`;
 }
 
-export async function getDeviceAccessFilter(user) {
-    if (user.role === "admin") {
-        return {};
-    }
-
-    const roles = await RoleModel.find(
-        {
-            users: user.id,
-            name: { $nin: ["admin", "user"] }
-        },
-        { devices: 1 }
-    ).lean();
-    const roleDevices = roles.flatMap((role) => role.devices ?? []);
-
-    return { _id: { $in: roleDevices } };
-}
-
-export async function getDevices(accessFilter) {
+export async function getDevices(accessFilter = {}) {
     const cacheKey = buildDeviceListCacheKey(accessFilter);
     if (redisClient.isReady) {
         try {
@@ -44,7 +26,10 @@ export async function getDevices(accessFilter) {
         }
     }
 
-    const devices = await DeviceModel.find(accessFilter, {
+    const devices = await DeviceModel.find({
+        ...accessFilter,
+        deletedAt: { $exists: false }
+    }, {
         name: 1,
         lastPosition: 1,
         lastSeenAt: 1
@@ -67,7 +52,10 @@ export async function getDevices(accessFilter) {
 }
 
 export async function getSimulatorDevices() {
-    const devices = await DeviceModel.find({}, { _id: 1, imei: 1 })
+    const devices = await DeviceModel.find(
+        { deletedAt: { $exists: false } },
+        { _id: 1, imei: 1 }
+    )
         .sort({ _id: 1 })
         .lean();
 

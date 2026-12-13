@@ -25,8 +25,8 @@ abstract final class TrackerFailureMapper {
       final message = bodyMessage is String && bodyMessage.isNotEmpty
           ? bodyMessage
           : response == null
-          ? 'Cannot reach the tracker service at $apiBaseUrl. Check that it is running and that TRACKER_API_URL points to the correct host.'
-          : 'Tracker request failed (${response.statusCode ?? 'unknown status'}): ${error.message ?? 'No error details returned.'}';
+          ? 'Cannot reach the API service at $apiBaseUrl. Check that the gateway is running and that TRACKER_API_URL points to the correct host.'
+          : 'API request failed (${response.statusCode ?? 'unknown status'}): ${error.message ?? 'No error details returned.'}';
 
       if (error.type == DioExceptionType.connectionTimeout ||
           error.type == DioExceptionType.sendTimeout ||

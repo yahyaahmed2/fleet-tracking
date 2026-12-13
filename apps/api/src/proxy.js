@@ -1,100 +1,262 @@
 import { createServer, request as httpRequest } from "node:http";
+import { Server } from "socket.io";
+
+const USER_ENDPOINTS = /^\/api\/(?:auth(?:\/|\?|$)|admin\/users(?:\/|\?|$)|roles(?:\/|\?|$)|geofences?(?:\/|\?|$)|geofence-events(?:\/|\?|$))/;
+const CHAT_ENDPOINTS = /^\/api\/(?:chat\/participants(?:\/|\?|$)|chats(?:\/|\?|$))/;
+const HISTORY_ENDPOINT = /^\/api\/devices\/([^/]+)\/history(?:\/days)?$/;
+const DEVICE_LIST_ENDPOINT = /^\/api\/devices\/?$/;
+const DEVICE_ITEM_ENDPOINT = /^\/api\/devices\/([^/]+)$/;
+
+async function getAccessContext(userBaseUrl, authorization) {
+    if (typeof authorization !== "string" || !/^Bearer [^\s]+$/i.test(authorization)) {
+        return {
+            status: 401,
+            body: { error: "Authentication is required." }
+        };
+    }
+
+    const response = await fetch(new URL("/internal/access", userBaseUrl), {
+        method: "POST",
+        headers: { authorization }
+    });
+    const body = await response.json();
+    if (!response.ok) {
+        return { status: response.status, body };
+    }
+    if (typeof body?.data?.userId !== "string" ||
+        typeof body.data.role !== "string" ||
+        (body.data.deviceIds !== undefined &&
+            (!Array.isArray(body.data.deviceIds) ||
+                body.data.deviceIds.some((id) => typeof id !== "string")))) {
+        throw new Error("User service returned an invalid access response.");
+    }
+    return { status: response.status, ...body.data };
+}
+
+function respondWithError(response, status, message) {
+    response.writeHead(status, { "content-type": "application/json" });
+    response.end(JSON.stringify({ error: message }));
+}
+
+function getCorsHeaders(request) {
+    const origin = request.headers.origin;
+    const allowedOrigins = (process.env.API_CORS_ORIGIN ?? "*")
+        .split(",")
+        .map((value) => value.trim());
+    if (allowedOrigins.includes("*")) {
+        return { "access-control-allow-origin": "*" };
+    }
+    if (origin && allowedOrigins.includes(origin)) {
+        return {
+            "access-control-allow-origin": origin,
+            vary: "Origin"
+        };
+    }
+    return {};
+}
+
+function handlePreflight(request, response) {
+    response.writeHead(204, {
+        ...getCorsHeaders(request),
+        "access-control-allow-methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
+        "access-control-allow-headers":
+            request.headers["access-control-request-headers"] ?? "Authorization, Content-Type",
+        "access-control-max-age": "86400"
+    });
+    response.end();
+}
+
+function createSocketServer(server, userBaseUrl) {
+    const io = new Server(server, {
+        cors: { origin: process.env.SOCKET_CORS_ORIGIN ?? "*" }
+    });
+    io.use(async (socket, next) => {
+        try {
+            const access = await getAccessContext(
+                userBaseUrl,
+                `Bearer ${socket.handshake.auth?.token ?? ""}`
+            );
+            if (access.status !== 200 || !access.userId) {
+                next(new Error(access.body?.error ?? "Authentication is required."));
+                return;
+            }
+            socket.data.userRole = access.role;
+            socket.data.deviceIds = access.deviceIds;
+            next();
+        } catch (error) {
+            console.error("Socket authentication failed:", error);
+            next(new Error("Authentication is unavailable."));
+        }
+    });
+    io.on("connection", (socket) => {
+        if (socket.data.userRole === "admin") {
+            socket.join("admins");
+            return;
+        }
+        for (const deviceId of socket.data.deviceIds ?? []) {
+            socket.join(`device:${deviceId}`);
+        }
+    });
+
+    const tracker = io.of("/tracker");
+    const expectedToken = process.env.TRACKER_API_SOCKET_TOKEN ||
+        process.env.SIMULATOR_SERVICE_TOKEN;
+    tracker.use((socket, next) => {
+        if (typeof expectedToken !== "string" ||
+            expectedToken.length < 32 ||
+            socket.handshake.auth?.token !== expectedToken) {
+            next(new Error("Tracker service authentication failed."));
+            return;
+        }
+        next();
+    });
+    tracker.on("connection", (socket) => {
+        for (const eventName of ["telemetry:update", "geofence:alert"]) {
+            socket.on(eventName, (payload) => {
+                if (typeof payload?.deviceId !== "string" || payload.deviceId === "") {
+                    return;
+                }
+                io.to("admins").emit(eventName, payload);
+                io.to(`device:${payload.deviceId}`).emit(eventName, payload);
+            });
+        }
+    });
+    server.io = io;
+    return io;
+}
 
 export function createApiServer(
-    trackerServiceUrl = process.env.TRACKER_SERVICE_URL ?? "http://localhost:3001"
+    trackerServiceUrl = process.env.TRACKER_SERVICE_URL ?? "http://localhost:3001",
+    userServiceUrl = process.env.USER_SERVICE_URL ?? "http://localhost:3002",
+    chatServiceUrl = process.env.CHAT_SERVICE_URL ?? "http://localhost:3100"
 ) {
     const trackerBaseUrl = new URL(trackerServiceUrl);
+    const userBaseUrl = new URL(userServiceUrl);
+    const chatBaseUrl = new URL(chatServiceUrl);
     if (trackerBaseUrl.protocol !== "http:") {
         throw new Error("TRACKER_SERVICE_URL must use HTTP.");
     }
+    if (userBaseUrl.protocol !== "http:") {
+        throw new Error("USER_SERVICE_URL must use HTTP.");
+    }
+    if (chatBaseUrl.protocol !== "http:") {
+        throw new Error("CHAT_SERVICE_URL must use HTTP.");
+    }
 
     const server = createServer((request, response) => {
-        const requestTarget = request.url ?? "/";
-        if (!requestTarget.startsWith("/") || requestTarget.startsWith("//")) {
-            response.writeHead(400, { "content-type": "application/json" });
-            response.end(JSON.stringify({ error: "Invalid request path." }));
+        for (const [name, value] of Object.entries(getCorsHeaders(request))) {
+            response.setHeader(name, value);
+        }
+        if (request.method === "OPTIONS") {
+            handlePreflight(request, response);
+            return;
+        }
+        void proxyHttpRequest(request, response, trackerBaseUrl, userBaseUrl, chatBaseUrl);
+    });
+    createSocketServer(server, userBaseUrl);
+    return server;
+}
+
+async function proxyHttpRequest(request, response, trackerBaseUrl, userBaseUrl, chatBaseUrl) {
+    const requestTarget = request.url ?? "/";
+    if (!requestTarget.startsWith("/") || requestTarget.startsWith("//")) {
+        respondWithError(response, 400, "Invalid request path.");
+        return;
+    }
+
+    const requestUrl = new URL(requestTarget, trackerBaseUrl);
+    const userRequest = USER_ENDPOINTS.test(requestUrl.pathname);
+    const chatRequest = CHAT_ENDPOINTS.test(requestUrl.pathname);
+    let targetBaseUrl = userRequest ? userBaseUrl : chatRequest ? chatBaseUrl : trackerBaseUrl;
+    let access;
+
+    if (requestUrl.pathname.startsWith("/api/") && !userRequest && !chatRequest) {
+        try {
+            access = await getAccessContext(userBaseUrl, request.headers.authorization);
+        } catch (error) {
+            console.error("User service access check failed:", error);
+            respondWithError(response, 502, "User service is unavailable.");
+            return;
+        }
+        if (access.status !== 200) {
+            respondWithError(
+                response,
+                access.status,
+                access.body?.error ?? "Authentication failed."
+            );
             return;
         }
 
-        const target = new URL(requestTarget, trackerBaseUrl);
-        const proxyRequest = httpRequest(target, {
-            method: request.method,
-            headers: { ...request.headers, host: target.host }
-        }, (proxyResponse) => {
-            response.writeHead(proxyResponse.statusCode, proxyResponse.headers);
-            proxyResponse.pipe(response);
-        });
-
-        proxyRequest.on("error", (error) => {
-            console.error("Tracker service request failed:", error);
-            if (response.headersSent) {
-                response.destroy(error);
+        const deviceIds = access.deviceIds ?? [];
+        const isAdmin = access.role === "admin";
+        const historyMatch = HISTORY_ENDPOINT.exec(requestUrl.pathname);
+        if (historyMatch && !isAdmin) {
+            let deviceId;
+            try {
+                deviceId = decodeURIComponent(historyMatch[1]);
+            } catch {
+                respondWithError(response, 400, "Invalid device ID.");
                 return;
             }
-            response.writeHead(502, { "content-type": "application/json" });
-            response.end(JSON.stringify({ error: "Tracker service is unavailable." }));
-        });
-
-        request.pipe(proxyRequest);
-    });
-
-    server.on("upgrade", (request, clientSocket, head) => {
-        const requestTarget = request.url ?? "/";
-        if (!requestTarget.startsWith("/") || requestTarget.startsWith("//")) {
-            clientSocket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
-            return;
+            if (!deviceIds.includes(deviceId)) {
+                respondWithError(response, 404, "Device not found.");
+                return;
+            }
         }
 
-        const target = new URL(requestTarget, trackerBaseUrl);
-        const proxyRequest = httpRequest(target, {
-            method: request.method,
-            headers: { ...request.headers, host: target.host }
-        });
-
-        clientSocket.on("close", () => proxyRequest.destroy());
-        proxyRequest.on("upgrade", (proxyResponse, trackerSocket, trackerHead) => {
-            clientSocket.write(
-                `HTTP/1.1 ${proxyResponse.statusCode} ${proxyResponse.statusMessage}\r\n`
-            );
-            for (let index = 0; index < proxyResponse.rawHeaders.length; index += 2) {
-                clientSocket.write(
-                    `${proxyResponse.rawHeaders[index]}: ${proxyResponse.rawHeaders[index + 1]}\r\n`
-                );
+        const deviceMatch = DEVICE_ITEM_ENDPOINT.exec(requestUrl.pathname);
+        if (deviceMatch &&
+            ["GET", "PUT", "PATCH", "DELETE"].includes(request.method) &&
+            !isAdmin) {
+            let deviceId;
+            try {
+                deviceId = decodeURIComponent(deviceMatch[1]);
+            } catch {
+                respondWithError(response, 400, "Invalid device ID.");
+                return;
             }
-            clientSocket.write("\r\n");
-            if (trackerHead.length > 0) {
-                clientSocket.write(trackerHead);
+            if (!deviceIds.includes(deviceId)) {
+                respondWithError(response, 404, "Device not found.");
+                return;
             }
-            if (head.length > 0) {
-                trackerSocket.write(head);
+        }
+
+        if (request.method === "GET" && DEVICE_LIST_ENDPOINT.test(requestUrl.pathname)) {
+            requestUrl.searchParams.delete("deviceIds");
+            if (!isAdmin) {
+                for (const deviceId of deviceIds) {
+                    requestUrl.searchParams.append("deviceIds", deviceId);
+                }
+                if (deviceIds.length === 0) {
+                    requestUrl.searchParams.append("deviceIds", "");
+                }
             }
-            clientSocket.on("close", () => trackerSocket.destroy());
-            trackerSocket.on("close", () => clientSocket.destroy());
-            clientSocket.on("error", () => trackerSocket.destroy());
-            trackerSocket.on("error", () => clientSocket.destroy());
-            clientSocket.pipe(trackerSocket).pipe(clientSocket);
-        });
+        }
+        targetBaseUrl = trackerBaseUrl;
+    }
 
-        proxyRequest.on("response", (proxyResponse) => {
-            clientSocket.write(
-                `HTTP/1.1 ${proxyResponse.statusCode} ${proxyResponse.statusMessage}\r\n`
-            );
-            for (let index = 0; index < proxyResponse.rawHeaders.length; index += 2) {
-                clientSocket.write(
-                    `${proxyResponse.rawHeaders[index]}: ${proxyResponse.rawHeaders[index + 1]}\r\n`
-                );
-            }
-            clientSocket.write("\r\n");
-            proxyResponse.pipe(clientSocket);
-        });
-
-        proxyRequest.on("error", (error) => {
-            console.error("Tracker socket upgrade failed:", error);
-            clientSocket.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n");
-        });
-
-        proxyRequest.end();
+    const target = new URL(requestUrl.pathname + requestUrl.search, targetBaseUrl);
+    const headers = { ...request.headers, host: target.host };
+    delete headers["x-user-id"];
+    if (access) {
+        headers["x-user-id"] = access.userId;
+    }
+    const proxyRequest = httpRequest(target, {
+        method: request.method,
+        headers
+    }, (proxyResponse) => {
+        response.writeHead(proxyResponse.statusCode, proxyResponse.headers);
+        proxyResponse.pipe(response);
     });
 
-    return server;
+    proxyRequest.on("error", (error) => {
+        const serviceName = userRequest ? "User" : chatRequest ? "Chat" : "Tracker";
+        console.error(`${serviceName} service request failed:`, error);
+        if (response.headersSent) {
+            response.destroy(error);
+            return;
+        }
+        respondWithError(response, 502, `${serviceName} service is unavailable.`);
+    });
+    request.pipe(proxyRequest);
 }

@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { app } from "./app.js";
 import { connectMongo } from "./config/database.js";
 import { connectRedis } from "./config/redis.js";
-import { assertJwtSecretConfigured } from "../../tracker-service/src/services/auth-token.service.js";
+import { assertJwtSecretConfigured } from "@fleet/shared/src/auth-token.js";
 import { initializeSocketServer } from "./sockets/socketServer.js";
 
 const port = Number(process.env.PORT ?? 3100);
