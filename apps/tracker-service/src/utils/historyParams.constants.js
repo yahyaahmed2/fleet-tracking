@@ -1,4 +1,6 @@
-export const MAX_RANGE_MS = 24 * 60 * 60 * 1000;
+export const HISTORY_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+export const HISTORY_RETENTION_SECONDS = HISTORY_RETENTION_MS / 1000;
+export const MAX_RANGE_MS = HISTORY_RETENTION_MS;
 export const DEFAULT_PAGE = 1;
 export const DEFAULT_LIMIT = 100;
 export const MAX_LIMIT = 1000;

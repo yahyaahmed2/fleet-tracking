@@ -1,5 +1,6 @@
 import { TelemetryModel } from "../models/telemetry.model.js";
 import { DeviceModel } from "../models/device.model.js";
+import { HISTORY_RETENTION_MS } from "../utils/historyParams.constants.js";
 
 export function buildTelemetryHistoryFilter(deviceId, from, to) {
     return {
@@ -8,7 +9,8 @@ export function buildTelemetryHistoryFilter(deviceId, from, to) {
     };
 }
 
-export function buildTelemetryHistoryDaysPipeline(deviceId) {
+export function buildTelemetryHistoryDaysPipeline(deviceId, now = new Date()) {
+    const oldestAvailable = new Date(now.getTime() - HISTORY_RETENTION_MS);
     return [
         { $match: { deviceId } },
         {
@@ -23,7 +25,7 @@ export function buildTelemetryHistoryDaysPipeline(deviceId) {
                 }
             }
         },
-        { $match: { normalizedRecordedAt: { $ne: null } } },
+        { $match: { normalizedRecordedAt: { $gte: oldestAvailable } } },
         {
             $group: {
                 _id: {

@@ -10,7 +10,7 @@ A local fleet tracking prototype with a Node.js API gateway, user service, track
 - **Geospatial Processing & Geofencing**: Real-time evaluation of circular and polygonal geofence boundaries (enter/leave detection) using stateful transition tracking to prevent false event triggers.
 - **Live Streaming & WebSockets**: Low-latency vehicle position updates and geofence alerts pushed via Socket.IO.
 - **Device list cache**: Redis briefly caches `/api/devices` responses per access scope; MongoDB remains authoritative and is used whenever Redis is unavailable.
-- **Historical trip playback**: REST API returns a device's points for ranges up to 24 hours with pagination. The client draws the route and supports play, pause, speed changes, and timeline scrubbing. Long-stop markers are not implemented.
+- **Historical trip playback**: REST API returns a device's points for ranges within a rolling 90-day retention window, with pagination. MongoDB expires older telemetry automatically. The client draws the route and supports play, pause, speed changes, and timeline scrubbing. Long-stop markers are not implemented.
 - **Flutter client**: One Flutter codebase for web and mobile, with live map markers, device search, follow mode, connection status, geofence drawing and management, and live enter/leave alerts. Cross-platform operation still needs verification in the target environment.
 - **JWT authentication and fleet ownership**: Users sign up and log in with email/password. Password hashes and vehicle ownership are stored in MongoDB; REST and Socket.IO access require a signed JWT. An optional one-time invitation code grants access to specific existing vehicles.
 
