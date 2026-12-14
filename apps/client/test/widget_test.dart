@@ -170,6 +170,7 @@ Widget _fleetMap(_FakeFleetRepositories repository) => BlocProvider(
   create: (_) => _cubit(repository)..initialize(),
   child: FleetMapPage(
     socketUrl: 'http://localhost:3000',
+    accessToken: 'test-token',
     chatDataSource: ChatRemoteDataSource(dio: Dio()),
     loadUsers: () async => [],
     createUser: ({required email, required password}) async => AdminUserModel(

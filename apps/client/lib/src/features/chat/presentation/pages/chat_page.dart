@@ -113,6 +113,7 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   void _connectChatSocket(String chatId) {
+    if (widget.socketUrl.isEmpty) return;
     _chatSocket?.dispose();
     final socket = socket_io.io(widget.socketUrl, <String, dynamic>{
       'transports': ['websocket'],
