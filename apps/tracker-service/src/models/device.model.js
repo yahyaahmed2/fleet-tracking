@@ -5,6 +5,7 @@ const DeviceSchema = new mongoose.Schema({
     ownerId: { type: mongoose.Schema.Types.ObjectId, index: true },
     name: { type: String, required: true },
     imei: { type: String, required: true },
+    plateNumber: { type: String, trim: true },
     lastSeenAt: { type: Date, required: true },
     lastPosition: {
         type: { type: String, enum: ["Point"], required: true },

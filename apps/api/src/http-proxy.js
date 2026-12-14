@@ -1,4 +1,6 @@
 import { request as httpRequest } from "node:http";
+import { createHash } from "node:crypto";
+import { redisClient } from "./config/redis.js";
 
 const USER_ENDPOINTS = /^\/api\/(?:auth(?:\/|\?|$)|admin\/users(?:\/|\?|$)|roles(?:\/|\?|$)|geofences?(?:\/|\?|$)|geofence-events(?:\/|\?|$))/;
 const CHAT_ENDPOINTS = /^\/api\/(?:chat\/participants(?:\/|\?|$)|chats(?:\/|\?|$))/;
@@ -13,6 +15,21 @@ export async function getAccessContext(userBaseUrl, authorization) {
             status: 401,
             body: { error: "Authentication is required." }
         };
+    }
+
+    const cacheKey = `api:access:${createHash("sha256").update(authorization).digest("hex")}`;
+    if (redisClient.isReady) {
+        try {
+            const cached = await redisClient.get(cacheKey);
+            if (cached) {
+                const access = JSON.parse(cached);
+                if (access.status === 200 && typeof access.userId === "string" && typeof access.role === "string") {
+                    return access;
+                }
+            }
+        } catch (error) {
+            console.error("API access cache read failed:", error);
+        }
     }
 
     const response = await fetch(new URL("/internal/access", userBaseUrl), {
@@ -30,7 +47,15 @@ export async function getAccessContext(userBaseUrl, authorization) {
                 body.data.deviceIds.some((id) => typeof id !== "string")))) {
         throw new Error("User service returned an invalid access response.");
     }
-    return { status: response.status, ...body.data };
+    const access = { status: response.status, ...body.data };
+    if (redisClient.isReady) {
+        try {
+            await redisClient.set(cacheKey, JSON.stringify(access), { EX: 5 });
+        } catch (error) {
+            console.error("API access cache write failed:", error);
+        }
+    }
+    return access;
 }
 
 function respondWithError(response, status, message) {

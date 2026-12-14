@@ -10,6 +10,7 @@ A local fleet tracking prototype with a Node.js API gateway, user service, track
 - **Geospatial Processing & Geofencing**: Real-time evaluation of circular and polygonal geofence boundaries (enter/leave detection) using stateful transition tracking to prevent false event triggers.
 - **Live Streaming & WebSockets**: Low-latency vehicle position updates and geofence alerts pushed via Socket.IO.
 - **Device list cache**: Redis briefly caches `/api/devices` responses per access scope; MongoDB remains authoritative and is used whenever Redis is unavailable.
+- **Redis-backed API coordination**: The API briefly caches validated access contexts, and Redis backs the API Socket.IO adapter across instances. The simulator caches Tracker's device snapshot for recovery if a scheduled sync fails.
 - **Historical trip playback**: REST API returns a device's points for ranges within a rolling 90-day retention window, with pagination. MongoDB expires older telemetry automatically. The client draws the route and supports play, pause, speed changes, and timeline scrubbing. Long-stop markers are not implemented.
 - **Flutter client**: One Flutter codebase for web and mobile, with live map markers, device search, follow mode, connection status, geofence drawing and management, and live enter/leave alerts. Cross-platform operation still needs verification in the target environment.
 - **JWT authentication and fleet ownership**: Users sign up and log in with email/password. Password hashes and vehicle ownership are stored in MongoDB; REST and Socket.IO access require a signed JWT. An optional one-time invitation code grants access to specific existing vehicles.
@@ -42,6 +43,7 @@ A local fleet tracking prototype with a Node.js API gateway, user service, track
 - **Tracker owns device and telemetry writes**: Tracker consumes telemetry, updates device state, and stores history and geofence transitions. User owns user-facing geofence configuration and authorization.
 - **API owns client sockets**: Tracker connects to the API service and publishes telemetry and geofence events. The API authenticates Flutter sockets through User and relays events only to clients with device access.
 - **API owns chat sockets and broadcasts**: The API authenticates client sockets, checks chat membership through Chat Service, asks Chat Service to save socket messages, then broadcasts saved messages to that chat room. Chat Service owns chat data and message persistence, not client sockets.
+- **Redis responsibilities**: API Redis stores short-lived access lookups and shares Socket.IO rooms between API instances. Simulator Redis keeps a short-lived Tracker device snapshot. Tracker also uses Redis for its device-list cache.
 - **Simulator device synchronization**: The simulator fetches device IDs and IMEIs from Tracker's authenticated internal endpoint every minute. Tracker owns device records; the simulator only maintains runtime simulation state and configured routes.
 - **Data Validation**: Strict runtime schema validation using Zod before data persistence or event evaluation.
 
@@ -237,8 +239,10 @@ The five demo vehicle IDs are `TRK-0001` through `TRK-0005`; use all five IDs
 in the invitation's array if the account should see the complete demo fleet.
 
 The local `dev` and migration scripts load `.env.local` after `.env`, so its
-`localhost` URLs override the Compose hostnames. Redis is an optional cache;
-when it is unavailable, the tracker reads device lists directly from MongoDB.
+`localhost` URLs override the Compose hostnames. Redis-backed caches are
+best-effort: Tracker reads device lists from MongoDB and Simulator syncs
+directly from Tracker when Redis is unavailable. The API falls back to local
+Socket.IO rooms and uncached User Service checks if Redis is unavailable.
 This local Compose setup uses
 RabbitMQ's `guest` / `guest` account and disables its loopback-only restriction
 so containers can connect.
@@ -277,8 +281,9 @@ docker compose up --build -d --force-recreate rabbitmq chat tracker-service api 
 
 The broker health check verifies that the configured account can authenticate
 before the simulator or tracker starts. The tracker also waits for MongoDB to
-be healthy. Redis is optional for tracker readiness; cached device lists expire
-after two seconds and are served from MongoDB when Redis is disconnected.
+be healthy. Redis is required by Compose startup for the API socket adapter and
+Simulator cache; Tracker can still serve device lists from MongoDB if its Redis
+cache disconnects. Tracker device-list cache entries expire after two seconds.
 
 Verify service status and follow the backend logs:
 

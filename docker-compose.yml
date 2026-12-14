@@ -102,12 +102,15 @@ services:
       - apps/tracker-service/.env
     environment:
       PORT: 3000
+      REDIS_URL: redis://redis:6379
       TRACKER_SERVICE_URL: http://tracker-service:3001
       USER_SERVICE_URL: http://user-service:3002
       CHAT_SERVICE_URL: http://chat:3100
     ports:
       - "3000:3000"
     depends_on:
+      redis:
+        condition: service_healthy
       tracker-service:
         condition: service_started
       user-service:
@@ -154,8 +157,11 @@ services:
       - apps/simulator/.env
     environment:
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      REDIS_URL: redis://redis:6379
       TRACKER_SERVICE_URL: http://tracker-service:3001
     depends_on:
+      redis:
+        condition: service_healthy
       rabbitmq:
         condition: service_healthy
       tracker-service:
