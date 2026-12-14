@@ -1,5 +1,4 @@
 import { createMessage, getChatMessages } from "../services/message.service.js";
-import { emitChatMessage } from "../sockets/socketServer.js";
 
 function parsePagination(query) {
     const parseValue = (value, fallback) => {
@@ -30,7 +29,6 @@ export async function sendMessageHandler(request, response) {
             request.user.id,
             request.body?.content
         );
-        emitChatMessage(result.chatId, result.message);
         response.status(201).json({ data: result.message });
     } catch (error) {
         if (error.status) {

@@ -91,6 +91,7 @@ class _FleetAppState extends State<FleetApp> {
       create: (_) => createFleetMapCubit(_config, session.token)..initialize(),
       child: FleetMapPage(
         socketUrl: _config.socketUrl,
+        accessToken: session.token,
         chatDataSource: ChatRemoteDataSource(dio: dio),
         loadUsers: adminUsers.fetchUsers,
         createUser: adminUsers.createUser,

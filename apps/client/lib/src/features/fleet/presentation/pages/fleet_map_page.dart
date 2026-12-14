@@ -28,6 +28,7 @@ class FleetMapPage extends StatefulWidget {
     super.key,
     required this.socketUrl,
     required this.chatDataSource,
+    required this.accessToken,
     required this.loadUsers,
     required this.createUser,
     this.roleActions,
@@ -36,6 +37,7 @@ class FleetMapPage extends StatefulWidget {
 
   final String socketUrl;
   final ChatRemoteDataSource chatDataSource;
+  final String accessToken;
   final Future<List<AdminUserModel>> Function() loadUsers;
   final Future<AdminUserModel> Function({
     required String email,
@@ -325,7 +327,7 @@ class _FleetMapPageState extends State<FleetMapPage>
   void _openChat() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ChatPage(dataSource: widget.chatDataSource),
+        builder: (_) => ChatPage(dataSource: widget.chatDataSource, socketUrl: widget.socketUrl, accessToken: widget.accessToken),
       ),
     );
   }

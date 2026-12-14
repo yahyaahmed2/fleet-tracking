@@ -66,7 +66,20 @@ function handlePreflight(request, response) {
     response.end();
 }
 
-function createSocketServer(server, userBaseUrl) {
+async function requestChat(chatBaseUrl, token, path, options = {}) {
+    const response = await fetch(new URL(path, chatBaseUrl), {
+        ...options,
+        headers: {
+            authorization: `Bearer ${token}`,
+            ...(options.body && { "content-type": "application/json" })
+        },
+        signal: AbortSignal.timeout(10_000)
+    });
+    const payload = await response.json().catch(() => ({}));
+    return { response, payload };
+}
+
+function createSocketServer(server, userBaseUrl, chatBaseUrl) {
     const io = new Server(server, {
         cors: { origin: process.env.SOCKET_CORS_ORIGIN ?? "*" }
     });
@@ -91,11 +104,54 @@ function createSocketServer(server, userBaseUrl) {
     io.on("connection", (socket) => {
         if (socket.data.userRole === "admin") {
             socket.join("admins");
-            return;
+        } else {
+            for (const deviceId of socket.data.deviceIds ?? []) {
+                socket.join(`device:${deviceId}`);
+            }
         }
-        for (const deviceId of socket.data.deviceIds ?? []) {
-            socket.join(`device:${deviceId}`);
-        }
+
+        socket.on("chat:join", async (chatId) => {
+            if (typeof chatId !== "string" || !/^[a-f\d]{24}$/i.test(chatId)) {
+                socket.emit("chat:error", "Invalid chat.");
+                return;
+            }
+            try {
+                const { response } = await requestChat(chatBaseUrl, socket.handshake.auth.token,
+                    `/api/chats/${encodeURIComponent(chatId)}/messages?limit=1`);
+                if (!response.ok) {
+                    socket.emit("chat:error", response.status === 404 ? "Chat not found." : "Could not join chat.");
+                    return;
+                }
+                await socket.join(`chat:${chatId}`);
+            } catch (error) {
+                console.error("Chat room authorization failed:", error);
+                socket.emit("chat:error", "Chat service is unavailable.");
+            }
+        });
+
+        socket.on("chat:send", async (payload = {}) => {
+            const { chatId, content } = payload ?? {};
+            if (typeof chatId !== "string" || !/^[a-f\d]{24}$/i.test(chatId)) {
+                socket.emit("chat:error", "Invalid chat.");
+                return;
+            }
+            try {
+                const { response, payload: result } = await requestChat(chatBaseUrl, socket.handshake.auth.token,
+                    `/api/chats/${encodeURIComponent(chatId)}/messages`,
+                    { method: "POST", body: JSON.stringify({ content }) });
+                if (!response.ok) {
+                    socket.emit("chat:error", result.error ?? "Could not send message.");
+                    return;
+                }
+                if (result?.data) {
+                    await socket.join(`chat:${chatId}`);
+                    io.to(`chat:${chatId}`).emit("chat:message", { chatId, message: result.data });
+                }
+            } catch (error) {
+                console.error("Chat message request failed:", error);
+                socket.emit("chat:error", "Chat service is unavailable.");
+            }
+        });
     });
 
     const tracker = io.of("/tracker");
@@ -121,7 +177,6 @@ function createSocketServer(server, userBaseUrl) {
             });
         }
     });
-    server.io = io;
     return io;
 }
 
@@ -151,13 +206,13 @@ export function createApiServer(
             handlePreflight(request, response);
             return;
         }
-        void proxyHttpRequest(request, response, trackerBaseUrl, userBaseUrl, chatBaseUrl);
+        void proxyHttpRequest(request, response, trackerBaseUrl, userBaseUrl, chatBaseUrl, server.io);
     });
-    createSocketServer(server, userBaseUrl);
+    server.io = createSocketServer(server, userBaseUrl, chatBaseUrl);
     return server;
 }
 
-async function proxyHttpRequest(request, response, trackerBaseUrl, userBaseUrl, chatBaseUrl) {
+async function proxyHttpRequest(request, response, trackerBaseUrl, userBaseUrl, chatBaseUrl, io) {
     const requestTarget = request.url ?? "/";
     if (!requestTarget.startsWith("/") || requestTarget.startsWith("//")) {
         respondWithError(response, 400, "Invalid request path.");
@@ -170,7 +225,8 @@ async function proxyHttpRequest(request, response, trackerBaseUrl, userBaseUrl, 
     let targetBaseUrl = userRequest ? userBaseUrl : chatRequest ? chatBaseUrl : trackerBaseUrl;
     let access;
 
-    if (requestUrl.pathname.startsWith("/api/") && !userRequest && !chatRequest) {
+    const publicAuthRequest = /^\/api\/auth\/(?:signup|login)\/?$/.test(requestUrl.pathname);
+    if (requestUrl.pathname.startsWith("/api/") && !publicAuthRequest) {
         try {
             access = await getAccessContext(userBaseUrl, request.headers.authorization);
         } catch (error) {
@@ -189,50 +245,51 @@ async function proxyHttpRequest(request, response, trackerBaseUrl, userBaseUrl, 
 
         const deviceIds = access.deviceIds ?? [];
         const isAdmin = access.role === "admin";
-        const historyMatch = HISTORY_ENDPOINT.exec(requestUrl.pathname);
-        if (historyMatch && !isAdmin) {
-            let deviceId;
-            try {
-                deviceId = decodeURIComponent(historyMatch[1]);
-            } catch {
-                respondWithError(response, 400, "Invalid device ID.");
-                return;
-            }
-            if (!deviceIds.includes(deviceId)) {
-                respondWithError(response, 404, "Device not found.");
-                return;
-            }
-        }
-
-        const deviceMatch = DEVICE_ITEM_ENDPOINT.exec(requestUrl.pathname);
-        if (deviceMatch &&
-            ["GET", "PUT", "PATCH", "DELETE"].includes(request.method) &&
-            !isAdmin) {
-            let deviceId;
-            try {
-                deviceId = decodeURIComponent(deviceMatch[1]);
-            } catch {
-                respondWithError(response, 400, "Invalid device ID.");
-                return;
-            }
-            if (!deviceIds.includes(deviceId)) {
-                respondWithError(response, 404, "Device not found.");
-                return;
-            }
-        }
-
-        if (request.method === "GET" && DEVICE_LIST_ENDPOINT.test(requestUrl.pathname)) {
-            requestUrl.searchParams.delete("deviceIds");
-            if (!isAdmin) {
-                for (const deviceId of deviceIds) {
-                    requestUrl.searchParams.append("deviceIds", deviceId);
+        if (!userRequest && !chatRequest) {
+            const historyMatch = HISTORY_ENDPOINT.exec(requestUrl.pathname);
+            if (historyMatch && !isAdmin) {
+                let deviceId;
+                try {
+                    deviceId = decodeURIComponent(historyMatch[1]);
+                } catch {
+                    respondWithError(response, 400, "Invalid device ID.");
+                    return;
                 }
-                if (deviceIds.length === 0) {
-                    requestUrl.searchParams.append("deviceIds", "");
+                if (!deviceIds.includes(deviceId)) {
+                    respondWithError(response, 404, "Device not found.");
+                    return;
                 }
             }
+
+            const deviceMatch = DEVICE_ITEM_ENDPOINT.exec(requestUrl.pathname);
+            if (deviceMatch &&
+                ["GET", "PUT", "PATCH", "DELETE"].includes(request.method) &&
+                !isAdmin) {
+                let deviceId;
+                try {
+                    deviceId = decodeURIComponent(deviceMatch[1]);
+                } catch {
+                    respondWithError(response, 400, "Invalid device ID.");
+                    return;
+                }
+                if (!deviceIds.includes(deviceId)) {
+                    respondWithError(response, 404, "Device not found.");
+                    return;
+                }
+            }
+
+            if (request.method === "GET" && DEVICE_LIST_ENDPOINT.test(requestUrl.pathname)) {
+                requestUrl.searchParams.delete("deviceIds");
+                if (!isAdmin) {
+                    for (const deviceId of deviceIds) {
+                        requestUrl.searchParams.append("deviceIds", deviceId);
+                    }
+                    if (deviceIds.length === 0) {
+                        requestUrl.searchParams.append("deviceIds", "");
+                    }
+                }
+            }
         }
-        targetBaseUrl = trackerBaseUrl;
     }
 
     const target = new URL(requestUrl.pathname + requestUrl.search, targetBaseUrl);
@@ -245,8 +302,28 @@ async function proxyHttpRequest(request, response, trackerBaseUrl, userBaseUrl, 
         method: request.method,
         headers
     }, (proxyResponse) => {
-        response.writeHead(proxyResponse.statusCode, proxyResponse.headers);
-        proxyResponse.pipe(response);
+        const chatMessageMatch = request.method === "POST" && /^\/api\/chats\/([^/]+)\/messages\/?$/.exec(requestUrl.pathname);
+        if (!chatMessageMatch || proxyResponse.statusCode < 200 || proxyResponse.statusCode >= 300) {
+            response.writeHead(proxyResponse.statusCode, proxyResponse.headers);
+            proxyResponse.pipe(response);
+            return;
+        }
+        const chunks = [];
+        proxyResponse.on("data", (chunk) => chunks.push(chunk));
+        proxyResponse.on("end", () => {
+            const body = Buffer.concat(chunks);
+            try {
+                const payload = JSON.parse(body.toString());
+                const chatId = decodeURIComponent(chatMessageMatch[1]);
+                if (payload?.data) {
+                    io.to(`chat:${chatId}`).emit("chat:message", { chatId, message: payload.data });
+                }
+            } catch (error) {
+                console.error("Could not relay saved chat message:", error);
+            }
+            response.writeHead(proxyResponse.statusCode, proxyResponse.headers);
+            response.end(body);
+        });
     });
 
     proxyRequest.on("error", (error) => {

@@ -28,7 +28,8 @@ A local fleet tracking prototype with a Node.js API gateway, user service, track
                                             └───┬───┘       │
                                                 ▼           ▼
                                            [ MongoDB ]   [ Redis ]
-[ API ] ── chat requests ──► [ Chat Service :3100 ]
+[ API ] ── chat HTTP requests ──► [ Chat Service :3100 ]
+[ Flutter ] ── chat Socket.IO ──► [ API ] ── save message ──► [ Chat Service ]
 [ Tracker ] ── internal Socket.IO ──► [ API ]
 
 [ Simulator ] ── telemetry ──► [ RabbitMQ ] ── telemetry ──► [ Tracker ]
@@ -40,6 +41,7 @@ A local fleet tracking prototype with a Node.js API gateway, user service, track
 - **Decoupled Producers**: The simulator operates independently of storage and client layers, publishing strictly to the message broker.
 - **Tracker owns device and telemetry writes**: Tracker consumes telemetry, updates device state, and stores history and geofence transitions. User owns user-facing geofence configuration and authorization.
 - **API owns client sockets**: Tracker connects to the API service and publishes telemetry and geofence events. The API authenticates Flutter sockets through User and relays events only to clients with device access.
+- **API owns chat sockets and broadcasts**: The API authenticates client sockets, checks chat membership through Chat Service, asks Chat Service to save socket messages, then broadcasts saved messages to that chat room. Chat Service owns chat data and message persistence, not client sockets.
 - **Simulator device synchronization**: The simulator fetches device IDs and IMEIs from Tracker's authenticated internal endpoint every minute. Tracker owns device records; the simulator only maintains runtime simulation state and configured routes.
 - **Data Validation**: Strict runtime schema validation using Zod before data persistence or event evaluation.
 
@@ -247,8 +249,8 @@ your development machine or network.
 
 Compose starts MongoDB, RabbitMQ, Redis, the API gateway, tracker service, the
 internal chat service, and simulator. The gateway is exposed on port 3000 and
-forwards HTTP and Socket.IO WebSocket upgrades to Tracker on its internal port
-3001. Tracker is not published directly to the host. Chat reuses the tracker
+hosts client Socket.IO connections while forwarding HTTP requests to backend
+services. Tracker is not published directly to the host. Chat reuses the tracker
 environment file so both services verify the same JWT secret; simulator polls
 Tracker over the internal Docker network every minute. Chat is reachable by Tracker at
 `http://chat:3100` and is not published directly to the host. The Flutter client
@@ -379,7 +381,7 @@ names.
 | `GET` | `/api/geofence-events` | Retrieves alert history only for the signed-in user's devices |
 
 Geofence management also supports `GET /api/geofences/:id`, `PATCH /api/geofences/:id`, `DELETE /api/geofences/:id`, and `PUT /api/geofences/:id/devices` to replace assigned devices. Circle coordinates use `{ "center": { "lat": ..., "lng": ... }, "radiusMeters": ... }`; polygon vertices use `[longitude, latitude]` pairs.
-All `/api` endpoints except signup and login require an `Authorization: Bearer <token>` header. The API gateway validates access with User Service before forwarding device/history requests to Tracker, and routes user and chat requests to their respective services. The socket handshake provides the same token in `auth.token`; live updates are emitted only to administrators and clients with access to that device.
+All `/api` endpoints except signup and login require an `Authorization: Bearer <token>` header. The API gateway validates access with User Service before forwarding protected requests, then applies device access filtering before forwarding Tracker requests. The socket handshake provides the same token in `auth.token`; the API relays telemetry only to administrators and clients with device access, and relays saved chat messages only to members who joined that chat room.
 
 Device deletion is soft-deletion: Tracker waits for the simulator to confirm
 the stop command, excludes the device from active listings, and ignores

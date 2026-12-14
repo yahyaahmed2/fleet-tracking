@@ -42,7 +42,7 @@ void main() {
   ) async {
     final dataSource = _FakeChatRemoteDataSource();
     await tester.pumpWidget(
-      MaterialApp(home: ChatPage(dataSource: dataSource)),
+      MaterialApp(home: ChatPage(dataSource: dataSource, socketUrl: 'http://localhost:3000', accessToken: 'test-token')),
     );
 
     await tester.enterText(find.byKey(const Key('participant-search')), 'alex');

@@ -3,11 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../data/chat_remote_data_source.dart';
+import 'package:socket_io_client/socket_io_client.dart' as socket_io;
 
 class ChatPage extends StatefulWidget {
-  const ChatPage({super.key, required this.dataSource});
+  const ChatPage({super.key, required this.dataSource, required this.socketUrl, required this.accessToken});
 
   final ChatRemoteDataSource dataSource;
+  final String socketUrl;
+  final String accessToken;
 
   @override
   State<ChatPage> createState() => _ChatPageState();
@@ -18,7 +21,6 @@ class _ChatPageState extends State<ChatPage> {
   final _messageController = TextEditingController();
   final _messageScrollController = ScrollController();
   Timer? _searchTimer;
-  Timer? _refreshTimer;
   int _searchVersion = 0;
   List<ChatParticipant> _participants = [];
   List<ChatMessage> _messages = [];
@@ -29,11 +31,12 @@ class _ChatPageState extends State<ChatPage> {
   bool _isOpeningChat = false;
   bool _isLoadingMessages = false;
   bool _isSending = false;
+  socket_io.Socket? _chatSocket;
 
   @override
   void dispose() {
     _searchTimer?.cancel();
-    _refreshTimer?.cancel();
+    _chatSocket?.dispose();
     _searchController.dispose();
     _messageController.dispose();
     _messageScrollController.dispose();
@@ -99,11 +102,7 @@ class _ChatPageState extends State<ChatPage> {
         _isOpeningChat = false;
       });
       await _loadMessages();
-      _refreshTimer?.cancel();
-      _refreshTimer = Timer.periodic(
-        const Duration(seconds: 3),
-        (_) => _loadMessages(),
-      );
+      _connectChatSocket(chatId);
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -111,6 +110,34 @@ class _ChatPageState extends State<ChatPage> {
         _error = error.toString();
       });
     }
+  }
+
+  void _connectChatSocket(String chatId) {
+    _chatSocket?.dispose();
+    final socket = socket_io.io(widget.socketUrl, <String, dynamic>{
+      'transports': ['websocket'],
+      'autoConnect': false,
+      'reconnection': true,
+      'auth': {'token': widget.accessToken},
+    });
+    _chatSocket = socket;
+    socket.on('connect', (_) => socket.emit('chat:join', chatId));
+    socket.on('chat:message', (payload) {
+      if (payload is! Map || payload['chatId'] != chatId) return;
+      try {
+        final message = ChatMessage.fromJson(payload['message']);
+        if (!mounted) return;
+        setState(() {
+          if (!_messages.any((item) => item.id == message.id)) {
+            _messages = [..._messages, message];
+          }
+        });
+      } catch (_) {}
+    });
+    socket.on('chat:error', (error) {
+      if (mounted) setState(() => _error = error.toString());
+    });
+    socket.connect();
   }
 
   Future<void> _loadMessages() async {
@@ -160,7 +187,8 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   void _returnToParticipants() {
-    _refreshTimer?.cancel();
+    _chatSocket?.dispose();
+    _chatSocket = null;
     setState(() {
       _participant = null;
       _chatId = null;
