@@ -1,4 +1,4 @@
-import { createApiServer } from "./proxy.js";
+import { createApiServer } from "./api-server.js";
 
 const port = Number(process.env.PORT ?? 3000);
 const server = createApiServer();

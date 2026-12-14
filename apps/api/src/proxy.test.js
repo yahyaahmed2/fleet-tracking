@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { io as createSocketClient } from "socket.io-client";
 import test from "node:test";
-import { createApiServer } from "./proxy.js";
+import { createApiServer } from "./api-server.js";
 
 function closeServer(server) {
     return new Promise((resolve) => {
