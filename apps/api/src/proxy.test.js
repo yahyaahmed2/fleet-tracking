@@ -66,7 +66,7 @@ test("forwards authenticated requests and adds User Service access context", asy
         {
             method: "POST",
             headers: {
-                authorization: "Bearer user-one",
+                authorization: "Bearer admin-token",
                 "content-type": "application/json"
             },
             body: JSON.stringify({ participantId: "user-1" })
@@ -77,8 +77,8 @@ test("forwards authenticated requests and adds User Service access context", asy
     assert.deepEqual(await response.json(), {
         method: "POST",
         url: "/api/devices?limit=5",
-        authorization: "Bearer user-one",
-        userId: "user-1",
+        authorization: "Bearer admin-token",
+        userId: "admin-1",
         body: JSON.stringify({ participantId: "user-1" })
     });
 });
@@ -149,33 +149,60 @@ test("routes user endpoints to User and filters Tracker device lists", async (t)
         ["/api/geofences?limit=5", "user:/api/geofences?limit=5"],
         ["/api/chats?limit=5", "chat:/api/chats?limit=5"]
     ]) {
-        const response = await fetch(`${apiUrl}${path}`);
+        const response = await fetch(`${apiUrl}${path}`, {
+            headers: { authorization: "Bearer user-one" }
+        });
         assert.equal(await response.text(), expected);
     }
 
     const deviceResponse = await fetch(`${apiUrl}/api/devices`, {
         headers: { authorization: "Bearer user-one" }
     });
-    assert.equal(await deviceResponse.text(), "tracker:/api/devices?deviceIds=TRK-1");
+    assert.equal(await deviceResponse.text(), "tracker:/api/devices");
 
     const accessibleDevice = await fetch(`${apiUrl}/api/devices/TRK-1`, {
         headers: { authorization: "Bearer user-one" }
     });
     assert.equal(await accessibleDevice.text(), "tracker:/api/devices/TRK-1");
 
-    const deniedHistory = await fetch(`${apiUrl}/api/devices/TRK-2/history`, {
+    const otherDevice = await fetch(`${apiUrl}/api/devices/TRK-2`, {
         headers: { authorization: "Bearer user-one" }
     });
-    assert.equal(deniedHistory.status, 404);
+    assert.equal(await otherDevice.text(), "tracker:/api/devices/TRK-2");
+
+    const accessibleHistory = await fetch(`${apiUrl}/api/devices/TRK-2/history`, {
+        headers: { authorization: "Bearer user-one" }
+    });
+    assert.equal(await accessibleHistory.text(), "tracker:/api/devices/TRK-2/history");
 
     const deniedDevice = await fetch(`${apiUrl}/api/devices/TRK-2`, {
         method: "DELETE",
         headers: { authorization: "Bearer user-one" }
     });
-    assert.equal(deniedDevice.status, 404);
+    assert.equal(deniedDevice.status, 403);
+
+    const deniedCreate = await fetch(`${apiUrl}/api/devices`, {
+        method: "POST",
+        headers: {
+            authorization: "Bearer user-one",
+            "content-type": "application/json"
+        },
+        body: JSON.stringify({ deviceId: "TRK-3" })
+    });
+    assert.equal(deniedCreate.status, 403);
+
+    const deniedSimulation = await fetch(`${apiUrl}/api/devices/simulate`, {
+        method: "POST",
+        headers: {
+            authorization: "Bearer user-one",
+            "content-type": "application/json"
+        },
+        body: JSON.stringify({ deviceId: "TRK-3" })
+    });
+    assert.equal(deniedSimulation.status, 403);
 });
 
-test("relays Tracker telemetry only to users with device access", async (t) => {
+test("relays Tracker telemetry to all fixed-role users and admins", async (t) => {
     const originalSocketToken = process.env.TRACKER_API_SOCKET_TOKEN;
     process.env.TRACKER_API_SOCKET_TOKEN = "test-internal-socket-token-with-32-bytes";
     const user = createUserService();
@@ -229,15 +256,14 @@ test("relays Tracker telemetry only to users with device access", async (t) => {
         once(tracker, "connect")
     ]);
     const userOneUpdate = once(userOne, "telemetry:update");
+    const userTwoUpdate = once(userTwo, "telemetry:update");
     const adminUpdate = once(admin, "telemetry:update");
-    let userTwoReceivedUpdate = false;
-    userTwo.once("telemetry:update", () => { userTwoReceivedUpdate = true; });
 
     tracker.emit("telemetry:update", { deviceId: "TRK-1", lat: 30, lng: 31 });
     const [update] = await userOneUpdate;
     assert.equal(update.deviceId, "TRK-1");
+    const [userTwoTelemetry] = await userTwoUpdate;
+    assert.equal(userTwoTelemetry.deviceId, "TRK-1");
     const [adminTelemetry] = await adminUpdate;
     assert.equal(adminTelemetry.deviceId, "TRK-1");
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    assert.equal(userTwoReceivedUpdate, false);
 });

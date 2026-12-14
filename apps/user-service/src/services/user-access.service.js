@@ -2,7 +2,7 @@ import { DeviceModel } from "../models/device.model.js";
 import { RoleModel } from "../models/role.model.js";
 
 export async function getDeviceAccess(user) {
-    if (user.role === "admin") {
+    if (user.role === "admin" || user.role === "user") {
         return undefined;
     }
     const [roles, ownedDevices] = await Promise.all([

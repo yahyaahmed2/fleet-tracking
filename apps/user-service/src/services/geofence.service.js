@@ -23,16 +23,16 @@ export async function createGeofence(input, ownerId) {
     return GeofenceModel.create({ ...toGeofenceFields(input), ownerId });
 }
 
-export async function listGeofences(ownerId) {
-    return GeofenceModel.find({ ownerId }).sort({ createdAt: -1 }).lean();
+export async function listGeofences() {
+    return GeofenceModel.find({}).sort({ createdAt: -1 }).lean();
 }
 
-export async function getGeofence(id, ownerId) {
-    return GeofenceModel.findOne({ _id: id, ownerId }).lean();
+export async function getGeofence(id) {
+    return GeofenceModel.findOne({ _id: id }).lean();
 }
 
-export async function updateGeofence(id, input, ownerId) {
-    const existing = await GeofenceModel.findOne({ _id: id, ownerId }).lean();
+export async function updateGeofence(id, input) {
+    const existing = await GeofenceModel.findOne({ _id: id }).lean();
     if (!existing) {
         return null;
     }
@@ -63,27 +63,27 @@ export async function updateGeofence(id, input, ownerId) {
         ? { coordinates: 1 }
         : { center: 1, radiusMeters: 1 };
     return GeofenceModel.findOneAndUpdate(
-        { _id: id, ownerId },
+        { _id: id },
         { $set: fields, $unset: unset },
         { new: true, runValidators: true }
     ).lean();
 }
 
-export async function deleteGeofence(id, ownerId) {
-    const deleted = await GeofenceModel.findOneAndDelete({ _id: id, ownerId }).lean();
+export async function deleteGeofence(id) {
+    const deleted = await GeofenceModel.findOneAndDelete({ _id: id }).lean();
     if (deleted) {
         await GeofenceStateModel.deleteMany({ geofenceId: deleted._id });
     }
     return deleted;
 }
 
-export async function replaceGeofenceDevices(id, deviceIds, ownerId) {
-    const geofence = await GeofenceModel.findOne({ _id: id, ownerId }).lean();
+export async function replaceGeofenceDevices(id, deviceIds) {
+    const geofence = await GeofenceModel.findOne({ _id: id }).lean();
     if (!geofence) {
         return null;
     }
     const existingDevices = await DeviceModel.find(
-        { _id: { $in: deviceIds }, ownerId },
+        { _id: { $in: deviceIds } },
         { _id: 1 }
     ).lean();
     const existingIds = new Set(existingDevices.map(({ _id }) => _id));
@@ -92,7 +92,7 @@ export async function replaceGeofenceDevices(id, deviceIds, ownerId) {
         return { missingDeviceIds };
     }
     const updated = await GeofenceModel.findOneAndUpdate(
-        { _id: id, ownerId },
+        { _id: id },
         { $set: { deviceIds } },
         { new: true, runValidators: true }
     ).lean();

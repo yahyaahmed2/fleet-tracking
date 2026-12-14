@@ -6,6 +6,7 @@ const CHAT_ENDPOINTS = /^\/api\/(?:chat\/participants(?:\/|\?|$)|chats(?:\/|\?|$
 const HISTORY_ENDPOINT = /^\/api\/devices\/([^/]+)\/history(?:\/days)?$/;
 const DEVICE_LIST_ENDPOINT = /^\/api\/devices\/?$/;
 const DEVICE_ITEM_ENDPOINT = /^\/api\/devices\/([^/]+)$/;
+const DEVICE_CREATE_ENDPOINT = /^\/api\/devices(?:\/simulate)?\/?$/;
 
 async function getAccessContext(userBaseUrl, authorization) {
     if (typeof authorization !== "string" || !/^Bearer [^\s]+$/i.test(authorization)) {
@@ -104,6 +105,8 @@ function createSocketServer(server, userBaseUrl, chatBaseUrl) {
     io.on("connection", (socket) => {
         if (socket.data.userRole === "admin") {
             socket.join("admins");
+        } else if (socket.data.userRole === "user") {
+            socket.join("fleet");
         } else {
             for (const deviceId of socket.data.deviceIds ?? []) {
                 socket.join(`device:${deviceId}`);
@@ -173,6 +176,7 @@ function createSocketServer(server, userBaseUrl, chatBaseUrl) {
                     return;
                 }
                 io.to("admins").emit(eventName, payload);
+                io.to("fleet").emit(eventName, payload);
                 io.to(`device:${payload.deviceId}`).emit(eventName, payload);
             });
         }
@@ -245,9 +249,19 @@ async function proxyHttpRequest(request, response, trackerBaseUrl, userBaseUrl, 
 
         const deviceIds = access.deviceIds ?? [];
         const isAdmin = access.role === "admin";
+        const hasFullFleetReadAccess = isAdmin || access.role === "user";
         if (!userRequest && !chatRequest) {
+            const isDeviceWrite =
+                (request.method === "POST" && DEVICE_CREATE_ENDPOINT.test(requestUrl.pathname)) ||
+                (["PUT", "PATCH", "DELETE"].includes(request.method) &&
+                    DEVICE_ITEM_ENDPOINT.test(requestUrl.pathname));
+            if (isDeviceWrite && !isAdmin) {
+                respondWithError(response, 403, "Administrator access is required.");
+                return;
+            }
+
             const historyMatch = HISTORY_ENDPOINT.exec(requestUrl.pathname);
-            if (historyMatch && !isAdmin) {
+            if (historyMatch && !hasFullFleetReadAccess) {
                 let deviceId;
                 try {
                     deviceId = decodeURIComponent(historyMatch[1]);
@@ -263,8 +277,8 @@ async function proxyHttpRequest(request, response, trackerBaseUrl, userBaseUrl, 
 
             const deviceMatch = DEVICE_ITEM_ENDPOINT.exec(requestUrl.pathname);
             if (deviceMatch &&
-                ["GET", "PUT", "PATCH", "DELETE"].includes(request.method) &&
-                !isAdmin) {
+                request.method === "GET" &&
+                !hasFullFleetReadAccess) {
                 let deviceId;
                 try {
                     deviceId = decodeURIComponent(deviceMatch[1]);
@@ -280,7 +294,7 @@ async function proxyHttpRequest(request, response, trackerBaseUrl, userBaseUrl, 
 
             if (request.method === "GET" && DEVICE_LIST_ENDPOINT.test(requestUrl.pathname)) {
                 requestUrl.searchParams.delete("deviceIds");
-                if (!isAdmin) {
+                if (!hasFullFleetReadAccess) {
                     for (const deviceId of deviceIds) {
                         requestUrl.searchParams.append("deviceIds", deviceId);
                     }
