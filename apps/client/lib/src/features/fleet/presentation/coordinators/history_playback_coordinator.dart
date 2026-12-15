@@ -1,13 +1,13 @@
 import 'dart:async';
 
-import '../../../../core/errors/either.dart';
-import '../../domain/entities/geofence_event.dart';
-import '../../domain/entities/vehicle_telemetry.dart';
-import '../../domain/use_cases/fetch_fleet_history.dart';
-import '../../domain/use_cases/fetch_fleet_history_days.dart';
-import '../../domain/use_cases/manage_fleet_geofences.dart';
-import '../cubit/fleet_map_state.dart';
-import '../utils/history_playback.dart';
+import 'package:client/src/core/errors/either.dart';
+import 'package:client/src/features/geofences/domain/entities/geofence_event.dart';
+import 'package:client/src/features/tracking/domain/entities/vehicle_telemetry.dart';
+import 'package:client/src/features/history/domain/use_cases/fetch_fleet_history.dart';
+import 'package:client/src/features/history/domain/use_cases/fetch_fleet_history_days.dart';
+import 'package:client/src/features/geofences/domain/use_cases/manage_fleet_geofences.dart';
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_state.dart';
+import 'package:client/src/features/history/presentation/utils/history_playback.dart';
 
 /// Owns history selection/loading and the playback clock.
 class HistoryPlaybackCoordinator {

@@ -4,17 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import '../../domain/entities/geo_point.dart';
-import '../../domain/entities/geofence_event.dart';
-import '../../domain/entities/vehicle_telemetry.dart';
-import '../cubit/fleet_map_cubit.dart';
-import '../cubit/fleet_map_state.dart';
-import '../utils/history_playback.dart';
-import '../widgets/add_device_dialog.dart';
-import 'geofence_actions.dart';
-import 'geofence_drawing_controller.dart';
-import 'map_camera_controller.dart';
-import 'marker_animator.dart';
+import 'package:client/src/core/domain/entities/geo_point.dart';
+import 'package:client/src/features/geofences/domain/entities/geofence_event.dart';
+import 'package:client/src/features/tracking/domain/entities/vehicle_telemetry.dart';
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_cubit.dart';
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_state.dart';
+import 'package:client/src/features/history/presentation/utils/history_playback.dart';
+import 'package:client/src/features/devices/presentation/widgets/add_device_dialog.dart';
+import 'package:client/src/features/fleet/presentation/controllers/geofence_actions.dart';
+import 'package:client/src/features/geofences/presentation/controllers/geofence_drawing_controller.dart';
+import 'package:client/src/features/fleet/presentation/controllers/map_camera_controller.dart';
+import 'package:client/src/features/tracking/presentation/controllers/marker_animator.dart';
 
 class FleetMapPageController {
   FleetMapPageController({required TickerProvider vsync})
@@ -38,7 +38,7 @@ class FleetMapPageController {
     final added = await showDialog<bool>(
       context: context,
       builder: (_) =>
-          BlocProvider.value(value: cubit, child: const AddDeviceDialog()),
+          AddDeviceDialog(addSimulatedDevice: cubit.addSimulatedDevice),
     );
     if (added != true || !context.mounted) return;
     await cubit.loadDevices();

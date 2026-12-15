@@ -1,10 +1,10 @@
 import 'package:equatable/equatable.dart';
 
-import '../../domain/entities/fleet_history_point.dart';
-import '../../domain/entities/fleet_geofence.dart';
-import '../../domain/entities/geofence_event.dart';
-import '../../domain/entities/tracker_connection_status.dart';
-import '../../domain/entities/vehicle_telemetry.dart';
+import 'package:client/src/features/history/domain/entities/fleet_history_point.dart';
+import 'package:client/src/features/geofences/domain/entities/fleet_geofence.dart';
+import 'package:client/src/features/geofences/domain/entities/geofence_event.dart';
+import 'package:client/src/features/tracking/domain/entities/tracker_connection_status.dart';
+import 'package:client/src/features/tracking/domain/entities/vehicle_telemetry.dart';
 
 class FleetMapState extends Equatable {
   FleetMapState({

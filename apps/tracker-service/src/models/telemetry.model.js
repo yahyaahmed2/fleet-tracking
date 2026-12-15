@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { HISTORY_RETENTION_SECONDS } from "../utils/historyParams.constants.js";
 
 const TelemetryDocSchema = new mongoose.Schema({
     messageId: { type: String, required: true, unique: true },
@@ -14,5 +15,6 @@ const TelemetryDocSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 TelemetryDocSchema.index({ deviceId: 1, recordedAt: 1, _id: 1 });
+TelemetryDocSchema.index({ recordedAt: 1 }, { expireAfterSeconds: HISTORY_RETENTION_SECONDS });
 
 export const TelemetryModel = mongoose.model("Telemetry", TelemetryDocSchema);

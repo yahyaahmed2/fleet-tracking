@@ -1,7 +1,7 @@
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import '../cubit/fleet_map_state.dart';
-import '../utils/history_playback.dart';
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_state.dart';
+import 'package:client/src/features/history/presentation/utils/history_playback.dart';
 
 class MapCameraController {
   GoogleMapController? _controller;

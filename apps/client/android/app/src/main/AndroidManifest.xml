@@ -6,7 +6,7 @@
         android:icon="@mipmap/ic_launcher">
         <meta-data
             android:name="com.google.android.geo.API_KEY"
-            android:value="AIzaSyCuLE4yOWDy1ZN5bGc68sLC2KFGWsbE_50" />
+            android:value="AIzaSyDWNJpIdz6mVsChzNOG1c_E5x6JOUC1krs" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

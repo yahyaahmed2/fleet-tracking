@@ -1,9 +1,9 @@
-import '../../../../core/errors/either.dart';
-import '../../../../core/errors/failure.dart';
-import '../../domain/entities/fleet_geofence.dart';
-import '../../domain/entities/geo_point.dart';
-import '../../domain/use_cases/manage_fleet_geofences.dart';
-import '../cubit/fleet_map_state.dart';
+import 'package:client/src/core/errors/either.dart';
+import 'package:client/src/core/errors/failure.dart';
+import 'package:client/src/features/geofences/domain/entities/fleet_geofence.dart';
+import 'package:client/src/core/domain/entities/geo_point.dart';
+import 'package:client/src/features/geofences/domain/use_cases/manage_fleet_geofences.dart';
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_state.dart';
 
 /// Owns geofence loading and CRUD state transitions for the map presentation.
 class GeofenceCoordinator {
