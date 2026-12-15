@@ -4,6 +4,8 @@ import 'package:either_dart/either.dart';
 import 'package:dio/dio.dart';
 import 'package:client/main.dart';
 import 'package:client/src/core/errors/failure.dart';
+import 'package:client/src/core/network/socket/socket_service.dart';
+import 'package:client/src/core/network/socket/socket_state.dart';
 import 'package:client/src/features/admin_users/data/models/admin_user_model.dart';
 import 'package:client/src/features/chat/data/chat_remote_data_source.dart';
 import 'package:client/src/features/devices/domain/entities/fleet_device.dart';
@@ -157,6 +159,28 @@ class _FakeTelemetryRepository implements TelemetryRepository {
   Future<void> dispose() async {}
 }
 
+class _FakeSocketService implements SocketService {
+  @override
+  SocketState get state => const SocketState(status: SocketStatus.connected);
+
+  @override
+  Stream<SocketState> get stream => const Stream.empty();
+
+  @override
+  SocketEventSubscription onEvent(
+    String event,
+    void Function(dynamic data) handler,
+  ) => _FakeSocketEventSubscription();
+
+  @override
+  void emitEvent(String event, [dynamic data]) {}
+}
+
+class _FakeSocketEventSubscription implements SocketEventSubscription {
+  @override
+  void cancel() {}
+}
+
 FleetMapCubit _cubit(_FakeFleetRepositories repository) => FleetMapCubit(
   FetchFleetDevices(repository),
   FetchFleetHistory(repository),
@@ -170,7 +194,7 @@ Widget _fleetMap(_FakeFleetRepositories repository) => BlocProvider(
   create: (_) => _cubit(repository)..initialize(),
   child: FleetMapPage(
     socketUrl: 'http://localhost:3000',
-    accessToken: 'test-token',
+    socketCubit: _FakeSocketService(),
     chatDataSource: ChatRemoteDataSource(dio: Dio()),
     loadUsers: () async => [],
     createUser: ({required email, required password}) async => AdminUserModel(

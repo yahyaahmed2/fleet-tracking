@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../core/config/app_config.dart';
+import '../core/network/socket/socket_cubit.dart';
 import '../core/network/tracker_api_client.dart';
 import '../core/theme/app_theme.dart';
 import 'di/injection_container.dart';
@@ -30,6 +31,7 @@ class FleetApp extends StatefulWidget {
 class _FleetAppState extends State<FleetApp> {
   static final _config = AppConfig.fromEnvironment();
   late final AuthSessionStorage _sessionStorage;
+  final ValueNotifier<int> _routeRevision = ValueNotifier(0);
   AuthSession? _session;
   bool _isRestoringSession = true;
   Object? _sessionRestoreError;
@@ -51,26 +53,36 @@ class _FleetAppState extends State<FleetApp> {
         _sessionRestoreError = null;
         _isRestoringSession = false;
       });
+      _routeRevision.value++;
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _sessionRestoreError = error;
         _isRestoringSession = false;
       });
+      _routeRevision.value++;
     }
   }
 
   Future<void> _onAuthenticated(AuthSession session) async {
     await _sessionStorage.write(session);
-    if (mounted) setState(() => _session = session);
+    if (!mounted) return;
+    setState(() => _session = session);
+    _routeRevision.value++;
   }
 
   Future<void> _signOut() async {
     await _sessionStorage.clear();
-    if (mounted) setState(() => _session = null);
+    if (!mounted) return;
+    setState(() => _session = null);
+    _routeRevision.value++;
   }
 
   Widget _buildFleetMap(AuthSession session) {
+    final socketCubit = SocketCubit(
+      socketUrl: _config.socketUrl,
+      token: session.token,
+    );
     final dio = TrackerApiClient.create(
       baseUrl: _config.apiUrl,
       token: session.token,
@@ -86,12 +98,19 @@ class _FleetAppState extends State<FleetApp> {
       assignDevices: adminRoles.assignDevicesToRole,
       deleteRole: adminRoles.deleteRole,
     );
-    return BlocProvider(
+    return MultiBlocProvider(
       key: ValueKey(session.token),
-      create: (_) => createFleetMapCubit(_config, session.token)..initialize(),
+      providers: [
+        BlocProvider<SocketCubit>(create: (_) => socketCubit),
+        BlocProvider(
+          create: (_) =>
+              createFleetMapCubit(_config, session.token, socketCubit)
+                ..initialize(),
+        ),
+      ],
       child: FleetMapPage(
         socketUrl: _config.socketUrl,
-        accessToken: session.token,
+        socketCubit: socketCubit,
         chatDataSource: ChatRemoteDataSource(dio: dio),
         loadUsers: adminUsers.fetchUsers,
         createUser: adminUsers.createUser,
@@ -101,45 +120,67 @@ class _FleetAppState extends State<FleetApp> {
     );
   }
 
+  Route<void> _buildRoute(RouteSettings settings) => MaterialPageRoute<void>(
+    settings: settings,
+    builder: (_) => ValueListenableBuilder<int>(
+      valueListenable: _routeRevision,
+      builder: (context, _, _) => _buildCurrentPage(),
+    ),
+  );
+
+  Widget _buildCurrentPage() {
+    final session = _session;
+    if (_isRestoringSession) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_sessionRestoreError != null) return _buildSessionRestoreError();
+    if (session == null) return _buildAuthPage();
+    return _buildFleetMap(session);
+  }
+
+  Widget _buildAuthPage() => AuthPage(
+    repository: AuthRepositoryImpl(
+      AuthRemoteDataSource(
+        dio: TrackerApiClient.create(baseUrl: _config.apiUrl),
+      ),
+    ),
+    onAuthenticated: _onAuthenticated,
+  );
+
+  Widget _buildSessionRestoreError() => Scaffold(
+    body: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('Could not restore your saved session.'),
+          const SizedBox(height: 12),
+          Text('Details: $_sessionRestoreError'),
+          TextButton(
+            onPressed: () {
+              setState(() => _isRestoringSession = true);
+              _routeRevision.value++;
+              unawaited(_restoreSession());
+            },
+            child: const Text('Try again'),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  @override
+  void dispose() {
+    _routeRevision.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final session = _session;
     return MaterialApp(
       title: 'Fleet Live',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      home: _isRestoringSession
-          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
-          : _sessionRestoreError != null
-          ? Scaffold(
-              body: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('Could not restore your saved session.'),
-                    const SizedBox(height: 12),
-                    Text('Details: $_sessionRestoreError'),
-                    TextButton(
-                      onPressed: () {
-                        setState(() => _isRestoringSession = true);
-                        unawaited(_restoreSession());
-                      },
-                      child: const Text('Try again'),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          : session == null
-          ? AuthPage(
-              repository: AuthRepositoryImpl(
-                AuthRemoteDataSource(
-                  dio: TrackerApiClient.create(baseUrl: _config.apiUrl),
-                ),
-              ),
-              onAuthenticated: _onAuthenticated,
-            )
-          : _buildFleetMap(session),
+      onGenerateRoute: _buildRoute,
     );
   }
 }

@@ -1,14 +1,15 @@
-import 'package:socket_io_client/socket_io_client.dart' as socket_io;
+import 'dart:async';
 
 import 'package:client/src/core/errors/failure.dart';
+import 'package:client/src/core/network/socket/socket_service.dart';
+import 'package:client/src/core/network/socket/socket_state.dart';
 import 'package:client/src/features/tracking/domain/entities/tracker_connection_status.dart';
 import 'package:client/src/features/geofences/data/models/geofence_event_model.dart';
 import 'package:client/src/features/tracking/data/models/telemetry_update_model.dart';
 
 abstract class TrackerSocketDataSource {
   factory TrackerSocketDataSource({
-    required String socketUrl,
-    required String token,
+    required SocketService socketService,
   }) = TrackerSocketDataSourceImpl;
 
   void connect({
@@ -23,11 +24,11 @@ abstract class TrackerSocketDataSource {
 }
 
 class TrackerSocketDataSourceImpl implements TrackerSocketDataSource {
-  TrackerSocketDataSourceImpl({required this._socketUrl, required this._token});
+  TrackerSocketDataSourceImpl({required this._socketService});
 
-  final String _socketUrl;
-  final String _token;
-  socket_io.Socket? _socket;
+  final SocketService _socketService;
+  final List<SocketEventSubscription> _eventSubscriptions = [];
+  StreamSubscription<SocketState>? _connectionSubscription;
 
   @override
   void connect({
@@ -36,26 +37,11 @@ class TrackerSocketDataSourceImpl implements TrackerSocketDataSource {
     required void Function(TrackerConnectionStatus status) onConnectionStatus,
     required void Function(Failure failure) onFailure,
   }) {
-    if (_socket != null) return;
-    final socket = socket_io.io(_socketUrl, <String, dynamic>{
-      'transports': ['websocket'],
-      'autoConnect': false,
-      'reconnection': true,
-      'auth': {'token': _token},
-    });
-    _socket = socket;
-    socket.onConnect(
-      (_) => onConnectionStatus(TrackerConnectionStatus.connected),
-    );
-    socket.onConnectError(
-      (_) => onConnectionStatus(TrackerConnectionStatus.connectionError),
-    );
-    socket.onDisconnect(
-      (_) => onConnectionStatus(TrackerConnectionStatus.reconnecting),
-    );
-    socket.on(
-      'telemetry:update',
-      (payload) => _parseAndReport<TelemetryUpdateModel>(
+    if (_connectionSubscription != null) return;
+    _eventSubscriptions.add(
+      _socketService.onEvent(
+        'telemetry:update',
+        (payload) => _parseAndReport<TelemetryUpdateModel>(
         () {
           final update = TelemetryUpdateModel.fromSocketPayload(payload);
           if (update == null) {
@@ -68,16 +54,39 @@ class TrackerSocketDataSourceImpl implements TrackerSocketDataSource {
         onTelemetry,
         onFailure,
       ),
-    );
-    socket.on(
-      'geofence:alert',
-      (payload) => _parseAndReport<GeofenceEventModel>(
-        () => GeofenceEventModel.fromJson(payload),
-        onGeofenceAlert,
-        onFailure,
       ),
     );
-    socket.connect();
+    _eventSubscriptions.add(
+      _socketService.onEvent(
+        'geofence:alert',
+        (payload) => _parseAndReport<GeofenceEventModel>(
+          () => GeofenceEventModel.fromJson(payload),
+          onGeofenceAlert,
+          onFailure,
+        ),
+      ),
+    );
+    _connectionSubscription = _socketService.stream.listen(
+      (state) => onConnectionStatus(_mapConnectionStatus(state.status)),
+    );
+    onConnectionStatus(_mapConnectionStatus(_socketService.state.status));
+  }
+
+  TrackerConnectionStatus _mapConnectionStatus(SocketStatus status) =>
+      switch (status) {
+        SocketStatus.connected => TrackerConnectionStatus.connected,
+        SocketStatus.error => TrackerConnectionStatus.connectionError,
+        SocketStatus.connecting ||
+        SocketStatus.reconnecting ||
+        SocketStatus.disconnected ||
+        SocketStatus.initial => TrackerConnectionStatus.reconnecting,
+      };
+
+  void _cancelEventSubscriptions() {
+    for (final subscription in _eventSubscriptions) {
+      subscription.cancel();
+    }
+    _eventSubscriptions.clear();
   }
 
   void _parseAndReport<T>(
@@ -97,10 +106,19 @@ class TrackerSocketDataSourceImpl implements TrackerSocketDataSource {
 
   @override
   void disconnect() {
-    _socket?.dispose();
-    _socket = null;
+    _cancelEventSubscriptions();
+    final connectionSubscription = _connectionSubscription;
+    _connectionSubscription = null;
+    if (connectionSubscription != null) {
+      unawaited(connectionSubscription.cancel());
+    }
   }
 
   @override
-  Future<void> dispose() async => disconnect();
+  Future<void> dispose() async {
+    _cancelEventSubscriptions();
+    final connectionSubscription = _connectionSubscription;
+    _connectionSubscription = null;
+    await connectionSubscription?.cancel();
+  }
 }

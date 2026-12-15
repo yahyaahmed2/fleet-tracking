@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../../core/config/app_config.dart';
+import '../../core/network/socket/socket_service.dart';
 import '../../core/network/tracker_api_client.dart';
 import '../../features/devices/data/data_sources/devices_remote_data_source.dart';
 import '../../features/devices/data/repositories/devices_repository_impl.dart';
@@ -18,7 +19,11 @@ import '../../features/geofences/domain/use_cases/manage_fleet_geofences.dart';
 import '../../features/tracking/domain/use_cases/observe_tracker.dart';
 import '../../features/fleet/presentation/cubit/fleet_map_cubit.dart';
 
-FleetMapCubit createFleetMapCubit(AppConfig config, String accessToken) {
+FleetMapCubit createFleetMapCubit(
+  AppConfig config,
+  String accessToken,
+  SocketService socketService,
+) {
   final Dio apiClient = TrackerApiClient.create(
     baseUrl: config.apiUrl,
     token: accessToken,
@@ -33,7 +38,7 @@ FleetMapCubit createFleetMapCubit(AppConfig config, String accessToken) {
     GeofencesRemoteDataSource(dio: apiClient),
   );
   final telemetryRepository = TelemetryRepositoryImpl(
-    TrackerSocketDataSource(socketUrl: config.socketUrl, token: accessToken),
+    TrackerSocketDataSource(socketService: socketService),
   );
   return FleetMapCubit(
     FetchFleetDevices(devicesRepository),

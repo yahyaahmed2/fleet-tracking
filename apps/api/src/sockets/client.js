@@ -79,6 +79,20 @@ export function configureClientSockets(io, userBaseUrl, chatBaseUrl) {
             }
         });
 
+        socket.on("chat:leave", async (chatId) => {
+            if (typeof chatId !== "string" || !/^[a-f\d]{24}$/i.test(chatId)) {
+                console.warn(`[socket:${socket.id}] chat:leave rejected (invalid chat id)`);
+                return;
+            }
+            try {
+                await socket.leave(`chat:${chatId}`);
+                console.info(`[socket:${socket.id}] left chat room "${chatId}"`);
+            } catch (error) {
+                console.error(`[socket:${socket.id}] chat:leave failed for "${chatId}":`, error);
+                socket.emit("chat:error", "Could not leave chat.");
+            }
+        });
+
         socket.on("chat:send", async (payload = {}) => {
             const { chatId, content } = payload ?? {};
             if (typeof chatId !== "string" || !/^[a-f\d]{24}$/i.test(chatId)) {

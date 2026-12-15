@@ -1,12 +1,16 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import 'package:client/src/features/admin_users/data/models/admin_user_model.dart';
 import 'package:client/src/features/chat/data/chat_remote_data_source.dart';
+import 'package:client/src/features/chat/presentation/cubit/chat_cubit.dart';
 import 'package:client/src/features/chat/presentation/pages/chat_page.dart';
+import 'package:client/src/core/network/socket/socket_service.dart';
 import 'package:client/src/features/tracking/domain/entities/vehicle_telemetry.dart';
 import 'package:client/src/features/fleet/presentation/controllers/fleet_map_page_controller.dart';
 import 'package:client/src/features/fleet/presentation/cubit/fleet_map_cubit.dart';
@@ -28,7 +32,7 @@ class FleetMapPage extends StatefulWidget {
     super.key,
     required this.socketUrl,
     required this.chatDataSource,
-    required this.accessToken,
+    required this.socketCubit,
     required this.loadUsers,
     required this.createUser,
     this.roleActions,
@@ -37,7 +41,7 @@ class FleetMapPage extends StatefulWidget {
 
   final String socketUrl;
   final ChatRemoteDataSource chatDataSource;
-  final String accessToken;
+  final SocketService socketCubit;
   final Future<List<AdminUserModel>> Function() loadUsers;
   final Future<AdminUserModel> Function({
     required String email,
@@ -57,12 +61,40 @@ class _FleetMapPageState extends State<FleetMapPage>
   Future<BitmapDescriptor>? _vehicleIconFuture;
   BitmapDescriptor? _vehicleIcon;
   double? _vehicleIconPixelRatio;
-  FleetWorkspace _workspace = FleetWorkspace.liveMap;
+  late final String _initialRoutePath;
+  late FleetWorkspace _workspace;
 
   @override
   void initState() {
     super.initState();
+    final path = Uri.parse(
+      WidgetsBinding.instance.platformDispatcher.defaultRouteName,
+    ).path;
+    _initialRoutePath = path.length > 1 && path.endsWith('/')
+        ? path.substring(0, path.length - 1)
+        : path;
+    _workspace = switch (_initialRoutePath) {
+      '/devices' => FleetWorkspace.devices,
+      '/playback' => FleetWorkspace.playback,
+      '/users' => FleetWorkspace.users,
+      _ => FleetWorkspace.liveMap,
+    };
     _controller = FleetMapPageController(vsync: this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      switch (_initialRoutePath) {
+        case '/chat':
+          _openChat(updateRoute: false);
+        case '/geofences':
+          _openGeofences(context, context.read<FleetMapCubit>().state);
+        case '/devices':
+        case '/playback':
+        case '/users':
+          _logWorkspaceRoute(_workspace);
+        default:
+          _logNavigation('/');
+      }
+    });
   }
 
   @override
@@ -308,7 +340,9 @@ class _FleetMapPageState extends State<FleetMapPage>
         workspace == FleetWorkspace.liveMap) {
       context.read<FleetMapCubit>().exitHistoryPlayback();
     }
+    final workspaceChanged = _workspace != workspace;
     setState(() => _workspace = workspace);
+    if (workspaceChanged) _logWorkspaceRoute(workspace);
   }
 
   void _openGeofences(BuildContext context, FleetMapState state) {
@@ -316,6 +350,7 @@ class _FleetMapPageState extends State<FleetMapPage>
       context.read<FleetMapCubit>().exitHistoryPlayback();
     }
     setState(() => _workspace = FleetWorkspace.liveMap);
+    _logNavigation('/geofences');
     unawaited(
       _controller.geofenceActions.openManager(
         context,
@@ -324,12 +359,48 @@ class _FleetMapPageState extends State<FleetMapPage>
     );
   }
 
-  void _openChat() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ChatPage(dataSource: widget.chatDataSource, socketUrl: widget.socketUrl, accessToken: widget.accessToken),
-      ),
+  void _openChat({bool updateRoute = true}) {
+    if (updateRoute) _logNavigation('/chat');
+    unawaited(
+      Navigator.of(context)
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => BlocProvider(
+                create: (_) => ChatCubit(
+                  dataSource: widget.chatDataSource,
+                  socketService: widget.socketCubit,
+                ),
+                child: const ChatPage(),
+              ),
+            ),
+          )
+          .then((_) {
+            if (mounted) _logWorkspaceRoute(_workspace);
+          }),
     );
+  }
+
+  void _logWorkspaceRoute(FleetWorkspace workspace) {
+    final path = switch (workspace) {
+      FleetWorkspace.liveMap => '/',
+      FleetWorkspace.playback => '/playback',
+      FleetWorkspace.devices => '/devices',
+      FleetWorkspace.users => '/users',
+    };
+    _logNavigation(path);
+  }
+
+  void _logNavigation(String path) {
+    final uri = Uri(path: path);
+    if (kIsWeb) {
+      unawaited(
+        SystemNavigator.routeInformationUpdated(
+          uri: uri,
+          replace: false,
+          state: null,
+        ),
+      );
+    }
   }
 
   Future<void> _playHistory(
