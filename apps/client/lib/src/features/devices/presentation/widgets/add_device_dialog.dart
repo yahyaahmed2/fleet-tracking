@@ -77,6 +77,14 @@ class _AddDeviceDialogState extends State<AddDeviceDialog> {
   String? _required(String? value, String label) =>
       value == null || value.trim().isEmpty ? '$label is required.' : null;
 
+  String? _imei(String? value) {
+    final requiredError = _required(value, 'IMEI');
+    if (requiredError != null) return requiredError;
+    return RegExp(r'^\d{15}$').hasMatch(value!.trim())
+        ? null
+        : 'IMEI must be exactly 15 digits.';
+  }
+
   String? _coordinate(String? value, String label, double min, double max) {
     final requiredError = _required(value, label);
     if (requiredError != null) return requiredError;
@@ -129,7 +137,7 @@ class _AddDeviceDialogState extends State<AddDeviceDialog> {
               TextFormField(
                 controller: _imeiController,
                 decoration: const InputDecoration(labelText: 'IMEI'),
-                validator: (value) => _required(value, 'IMEI'),
+                validator: _imei,
                 keyboardType: TextInputType.number,
               ),
               const SizedBox(height: 12),
