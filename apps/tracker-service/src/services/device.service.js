@@ -54,13 +54,22 @@ export async function getDevices(accessFilter = {}) {
 export async function getSimulatorDevices() {
     const devices = await DeviceModel.find(
         { deletedAt: { $exists: false } },
-        { _id: 1, imei: 1 }
+        { _id: 1, imei: 1, lastPosition: 1, simulationEnd: 1 }
     )
         .sort({ _id: 1 })
         .lean();
 
-    return devices.map((device) => ({
-        id: device._id,
-        imei: device.imei
-    }));
+    return devices.map((device) => {
+        const [lng, lat] = device.lastPosition.coordinates;
+        return {
+            id: device._id,
+            imei: device.imei,
+            ...(device.simulationEnd && {
+                simulationRoute: {
+                    start: { lat, lng },
+                    end: device.simulationEnd
+                }
+            })
+        };
+    });
 }

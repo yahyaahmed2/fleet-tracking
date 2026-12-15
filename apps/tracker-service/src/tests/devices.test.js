@@ -7,7 +7,7 @@ import {
     getDevicesHandler,
     updateDeviceHandler
 } from "../controllers/devices.controller.js";
-import { getDevices } from "../services/device.service.js";
+import { getDevices, getSimulatorDevices } from "../services/device.service.js";
 import { makeResponse } from "./test-utils.js";
 
 test("creates a device with its verified owner and initial position", async () => {
@@ -31,6 +31,43 @@ test("creates a device with its verified owner and initial position", async () =
         });
     } finally {
         DeviceModel.create = originalCreate;
+    }
+});
+
+test("includes saved simulation routes starting at the latest device position", async () => {
+    const originalFind = DeviceModel.find;
+    let projection;
+    DeviceModel.find = (_filter, fields) => {
+        projection = fields;
+        return {
+            sort() {
+                return this;
+            },
+            lean: async () => [{
+                _id: "TRK-1",
+                imei: "123",
+                lastPosition: { coordinates: [31.2, 30.1] },
+                simulationEnd: { lat: 30.3, lng: 31.4 }
+            }]
+        };
+    };
+    try {
+        assert.deepEqual(await getSimulatorDevices(), [{
+            id: "TRK-1",
+            imei: "123",
+            simulationRoute: {
+                start: { lat: 30.1, lng: 31.2 },
+                end: { lat: 30.3, lng: 31.4 }
+            }
+        }]);
+        assert.deepEqual(projection, {
+            _id: 1,
+            imei: 1,
+            lastPosition: 1,
+            simulationEnd: 1
+        });
+    } finally {
+        DeviceModel.find = originalFind;
     }
 });
 

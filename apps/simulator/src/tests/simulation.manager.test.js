@@ -18,6 +18,24 @@ test('keeps unconfirmed startup devices until Tracker reports them', async () =>
     assert.deepEqual(await reconcileTrackerDevices([], []), { added: 0, removed: 1 });
 });
 
+test('resumes saved simulations from their last reported position', async () => {
+    const routeRequests = [];
+    const start = { lat: 30.1, lng: 31.2 };
+    const end = { lat: 30.3, lng: 31.4 };
+
+    const result = await reconcileTrackerDevices([{
+        id: 'SYNC-RESUMED-DEVICE',
+        imei: 'resume-imei',
+        simulationRoute: { start, end }
+    }], [], async (routeStart, routeEnd) => {
+        routeRequests.push({ start: routeStart, end: routeEnd });
+        return [routeStart, routeEnd];
+    });
+
+    assert.deepEqual(result, { added: 1, removed: 0 });
+    assert.deepEqual(routeRequests, [{ start, end }]);
+});
+
 test('stops a simulation and confirms the stop command', async () => {
     const id = 'SYNC-STOP-DEVICE';
     registerInitialDevices([{ id, imei: 'stop-imei' }]);

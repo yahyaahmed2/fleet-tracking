@@ -11,6 +11,10 @@ const DeviceSchema = new mongoose.Schema({
         type: { type: String, enum: ["Point"], required: true },
         coordinates: { type: [Number], required: true }
     },
+    simulationEnd: {
+        lat: { type: Number, min: -90, max: 90 },
+        lng: { type: Number, min: -180, max: 180 }
+    },
     speed: { type: Number, required: true },
     heading: { type: Number, required: true },
     ignition: { type: Boolean, required: true },

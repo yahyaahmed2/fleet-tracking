@@ -16,7 +16,14 @@ test('fetches Tracker device identities using the service token', async () => {
                 status: 200,
                 json: async () => ({
                     data: [
-                        { id: 'TRK-0001', imei: '356938035643809' }
+                        {
+                            id: 'TRK-0001',
+                            imei: '356938035643809',
+                            simulationRoute: {
+                                start: { lat: 30.04, lng: 31.23 },
+                                end: { lat: 30.07, lng: 31.26 }
+                            }
+                        }
                     ]
                 })
             };
@@ -27,7 +34,14 @@ test('fetches Tracker device identities using the service token', async () => {
 
     assert.equal(requestUrl.href, 'http://tracker:3001/internal/simulator/devices');
     assert.equal(requestOptions.headers.authorization, `Bearer ${serviceToken}`);
-    assert.deepEqual(devices, [{ id: 'TRK-0001', imei: '356938035643809' }]);
+    assert.deepEqual(devices, [{
+        id: 'TRK-0001',
+        imei: '356938035643809',
+        simulationRoute: {
+            start: { lat: 30.04, lng: 31.23 },
+            end: { lat: 30.07, lng: 31.26 }
+        }
+    }]);
 });
 
 test('rejects an invalid Tracker device response', async () => {
@@ -42,5 +56,29 @@ test('rejects an invalid Tracker device response', async () => {
             serviceToken
         }),
         /invalid identity fields/
+    );
+});
+
+test('rejects an invalid saved simulation route', async () => {
+    await assert.rejects(
+        fetchTrackerDevices({
+            fetchImpl: async () => ({
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    data: [{
+                        id: 'TRK-0001',
+                        imei: '356938035643809',
+                        simulationRoute: {
+                            start: { lat: 91, lng: 31 },
+                            end: { lat: 30, lng: 31 }
+                        }
+                    }]
+                })
+            }),
+            trackerServiceUrl: 'http://tracker:3001',
+            serviceToken
+        }),
+        /invalid simulation route/
     );
 });

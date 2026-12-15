@@ -38,6 +38,20 @@ export async function fetchTrackerDevices({
         ) {
             throw new Error('Tracker returned a device with invalid identity fields.');
         }
+        if (device.simulationRoute) {
+            const { start, end } = device.simulationRoute;
+            const isCoordinate = (value, min, max) =>
+                typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+            if (
+                !isCoordinate(start?.lat, -90, 90) ||
+                !isCoordinate(start?.lng, -180, 180) ||
+                !isCoordinate(end?.lat, -90, 90) ||
+                !isCoordinate(end?.lng, -180, 180)
+            ) {
+                throw new Error('Tracker returned a device with an invalid simulation route.');
+            }
+            return { id: device.id, imei: device.imei, simulationRoute: { start, end } };
+        }
         return { id: device.id, imei: device.imei };
     });
 }

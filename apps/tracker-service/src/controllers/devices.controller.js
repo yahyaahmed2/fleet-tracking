@@ -57,6 +57,7 @@ export async function createAndSimulateDevice(req, res) {
       imei: imei.trim(),
       lastSeenAt: new Date(),
       lastPosition: { type: 'Point', coordinates: [startLng, startLat] },
+      simulationEnd: { lat: endLat, lng: endLng },
       speed: 0,
       heading: 0,
       ignition: true

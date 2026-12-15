@@ -47,7 +47,7 @@ export function registerInitialDevices(devices) {
   for (const device of devices) simulatedDevices.set(device.id, device);
 }
 
-export async function reconcileTrackerDevices(trackerDevices, routeConfigs) {
+export async function reconcileTrackerDevices(trackerDevices, routeConfigs, fetchRoute = fetchRoadRoute) {
   const trackerDevicesById = new Map(trackerDevices.map((device) => [device.id, device]));
   let removed = 0;
   let added = 0;
@@ -65,16 +65,30 @@ export async function reconcileTrackerDevices(trackerDevices, routeConfigs) {
     simulatedDevice.imei = trackerDevice.imei;
   }
 
-  const missingDevices = routeConfigs.filter((config) =>
-    trackerDevicesById.has(config.id) && !simulatedDevices.has(config.id)
-  );
+  const routeConfigsById = new Map(routeConfigs.map((config) => [config.id, config]));
+  const missingDevices = trackerDevices
+    .filter((device) => !simulatedDevices.has(device.id))
+    .map((device) => {
+      const config = routeConfigsById.get(device.id);
+      if (config) return { ...config, imei: device.imei };
+      if (device.simulationRoute) {
+        return {
+          id: device.id,
+          imei: device.imei,
+          ...device.simulationRoute,
+          speed: 40,
+          battery: 100
+        };
+      }
+      return null;
+    })
+    .filter(Boolean);
   const routeResults = await Promise.allSettled(missingDevices.map(async (config) => {
-    const trackerDevice = trackerDevicesById.get(config.id);
-    const route = await fetchRoadRoute(config.start, config.end);
+    const route = await fetchRoute(config.start, config.end);
     if (!Array.isArray(route) || route.length < 2) {
       throw new Error(`Tracker device ${config.id} has no usable simulation route.`);
     }
-    return createSimulatedDevice({ ...config, imei: trackerDevice.imei }, route, Date.now());
+    return createSimulatedDevice(config, route, Date.now());
   }));
 
   for (let index = 0; index < routeResults.length; index += 1) {
