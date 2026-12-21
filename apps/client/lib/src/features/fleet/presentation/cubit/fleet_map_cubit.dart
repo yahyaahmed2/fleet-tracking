@@ -1,17 +1,18 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../core/errors/either.dart';
-import '../../../../core/errors/failure.dart';
-import '../../domain/entities/fleet_geofence.dart';
-import '../../domain/entities/geo_point.dart';
-import '../../domain/entities/vehicle_telemetry.dart';
-import '../../domain/use_cases/add_simulated_device.dart';
-import '../../domain/use_cases/fetch_fleet_devices.dart';
-import '../../domain/use_cases/fetch_fleet_history.dart';
-import '../../domain/use_cases/fetch_fleet_history_days.dart';
-import '../../domain/use_cases/manage_fleet_geofences.dart';
-import '../../domain/use_cases/observe_tracker.dart';
-import '../coordinators/fleet_map_coordinator.dart';
+import 'package:client/src/core/errors/either.dart';
+import 'package:client/src/core/errors/failure.dart';
+import 'package:client/src/features/geofences/domain/entities/fleet_geofence.dart';
+import 'package:client/src/core/domain/entities/geo_point.dart';
+import 'package:client/src/features/tracking/domain/entities/vehicle_telemetry.dart';
+import 'package:client/src/features/devices/domain/use_cases/add_simulated_device.dart';
+import 'package:client/src/features/devices/domain/use_cases/fetch_fleet_devices.dart';
+import 'package:client/src/features/history/domain/use_cases/fetch_fleet_history.dart';
+import 'package:client/src/features/history/domain/use_cases/fetch_fleet_history_days.dart';
+import 'package:client/src/features/geofences/domain/use_cases/manage_fleet_geofences.dart';
+import 'package:client/src/features/tracking/domain/use_cases/observe_tracker.dart';
+import 'package:client/src/features/fleet/presentation/coordinators/fleet_map_coordinator.dart';
+
 import 'fleet_map_state.dart';
 
 class FleetMapCubit extends Cubit<FleetMapState> {

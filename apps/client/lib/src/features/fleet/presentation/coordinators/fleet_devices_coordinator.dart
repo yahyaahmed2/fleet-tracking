@@ -1,13 +1,13 @@
 import 'dart:async';
 
-import '../../domain/entities/fleet_device.dart';
-import '../../domain/entities/geofence_event.dart';
-import '../../domain/entities/telemetry_update.dart';
-import '../../domain/entities/tracker_connection_status.dart';
-import '../../domain/entities/vehicle_telemetry.dart';
-import '../../domain/use_cases/fetch_fleet_devices.dart';
-import '../../domain/use_cases/observe_tracker.dart';
-import '../cubit/fleet_map_state.dart';
+import 'package:client/src/features/devices/domain/entities/fleet_device.dart';
+import 'package:client/src/features/geofences/domain/entities/geofence_event.dart';
+import 'package:client/src/features/tracking/domain/entities/telemetry_update.dart';
+import 'package:client/src/features/tracking/domain/entities/tracker_connection_status.dart';
+import 'package:client/src/features/tracking/domain/entities/vehicle_telemetry.dart';
+import 'package:client/src/features/devices/domain/use_cases/fetch_fleet_devices.dart';
+import 'package:client/src/features/tracking/domain/use_cases/observe_tracker.dart';
+import 'package:client/src/features/fleet/presentation/cubit/fleet_map_state.dart';
 
 /// Owns live device loading, search, and tracker socket state.
 class FleetDevicesCoordinator {
@@ -24,6 +24,7 @@ class FleetDevicesCoordinator {
   final bool Function() _isClosed;
   final FetchFleetDevices _fetchDevices;
   final ObserveTracker _observeTracker;
+  final Set<String> _accessibleDeviceIds = {};
   bool _initialized = false;
 
   void initialize() {
@@ -55,19 +56,25 @@ class FleetDevicesCoordinator {
     final result = await _fetchDevices();
     if (_isClosed()) return;
     result.fold(
-      (failure) => _emitState(
-        _readState().copyWith(
-          isLoadingDevices: false,
-          deviceLoadError: failure.message,
-        ),
-      ),
-      (devices) {
-        final vehicles = Map<String, VehicleTelemetry>.of(
-          _readState().vehicles,
+      (failure) {
+        _accessibleDeviceIds.clear();
+        _emitState(
+          _readState().copyWith(
+            vehicles: const {},
+            isLoadingDevices: false,
+            deviceLoadError: failure.message,
+          ),
         );
-        for (final device in devices) {
-          vehicles.putIfAbsent(device.id, () => _fromDevice(device));
-        }
+      },
+      (devices) {
+        _accessibleDeviceIds
+          ..clear()
+          ..addAll(devices.map((device) => device.id));
+        final currentVehicles = _readState().vehicles;
+        final vehicles = {
+          for (final device in devices)
+            device.id: currentVehicles[device.id] ?? _fromDevice(device),
+        };
         _emitState(
           _readState().copyWith(
             vehicles: vehicles,
@@ -90,7 +97,7 @@ class FleetDevicesCoordinator {
   }
 
   void _onTelemetry(TelemetryUpdate update) {
-    if (_isClosed()) return;
+    if (_isClosed() || !_accessibleDeviceIds.contains(update.deviceId)) return;
     final current = _readState();
     final vehicles = Map<String, VehicleTelemetry>.of(current.vehicles);
     vehicles[update.deviceId] = VehicleTelemetry(

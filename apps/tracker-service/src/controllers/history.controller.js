@@ -10,7 +10,7 @@ export function createHistoryHandler(fetchHistory = getTelemetryHistory) {
         }
         const params = parseHistoryParams(request.query);
         if (!params) {
-            response.status(400).json({ error: "Provide a valid from/to range of at most 24 hours and valid pagination." });
+            response.status(400).json({ error: "Provide a valid from/to range within the last 90 days and valid pagination." });
             return;
         }
         try {

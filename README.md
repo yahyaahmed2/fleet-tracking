@@ -1,6 +1,6 @@
 # Fleet Tracking — Live Map, Playback & Geofences
 
-A local fleet tracking prototype with a Node.js telemetry simulator and tracker service, RabbitMQ, MongoDB, Socket.IO, and a Flutter client. The simulator publishes vehicle positions every two seconds; the tracker validates and stores them, serves history and geofence APIs, and streams position and geofence updates to connected clients.
+A local fleet tracking prototype with a Node.js API gateway, user service, tracker service, chat service, telemetry simulator, RabbitMQ, MongoDB, Redis, Socket.IO, and a Flutter client. The API gateway routes authentication, account, role, geofence, and chat requests to their services and device/history requests to Tracker. Tracker validates and stores telemetry, then sends live updates to the API service over Socket.IO for delivery to authorized Flutter clients.
 
 ---
 
@@ -9,7 +9,9 @@ A local fleet tracking prototype with a Node.js telemetry simulator and tracker 
 - **Telemetry simulation and ingestion**: Five configured vehicles follow OSRM road routes when available (straight-line fallback), with smooth speed changes and occasional stops. The simulator publishes to RabbitMQ every two seconds using publisher confirms and retries broker connections. The tracker validates messages, drops duplicate message IDs, stores telemetry and device state, and sends invalid payloads to a dead-letter queue.
 - **Geospatial Processing & Geofencing**: Real-time evaluation of circular and polygonal geofence boundaries (enter/leave detection) using stateful transition tracking to prevent false event triggers.
 - **Live Streaming & WebSockets**: Low-latency vehicle position updates and geofence alerts pushed via Socket.IO.
-- **Historical trip playback**: REST API returns a device's points for ranges up to 24 hours with pagination. The client draws the route and supports play, pause, speed changes, and timeline scrubbing. Long-stop markers are not implemented.
+- **Device list cache**: Redis briefly caches `/api/devices` responses per access scope; MongoDB remains authoritative and is used whenever Redis is unavailable.
+- **Redis-backed API coordination**: The API briefly caches validated access contexts, and Redis backs the API Socket.IO adapter across instances. The simulator caches Tracker's device snapshot for recovery if a scheduled sync fails.
+- **Historical trip playback**: REST API returns a device's points for ranges within a rolling 90-day retention window, with pagination. MongoDB expires older telemetry automatically. The client draws the route and supports play, pause, speed changes, and timeline scrubbing. Long-stop markers are not implemented.
 - **Flutter client**: One Flutter codebase for web and mobile, with live map markers, device search, follow mode, connection status, geofence drawing and management, and live enter/leave alerts. Cross-platform operation still needs verification in the target environment.
 - **JWT authentication and fleet ownership**: Users sign up and log in with email/password. Password hashes and vehicle ownership are stored in MongoDB; REST and Socket.IO access require a signed JWT. An optional one-time invitation code grants access to specific existing vehicles.
 
@@ -18,22 +20,31 @@ A local fleet tracking prototype with a Node.js telemetry simulator and tracker 
 ## Architecture Overview
 
 ```
-[ Device Simulator ]
-        │
-        │ (AMQP / Telemetry Stream)
-        ▼
-   [ RabbitMQ ] ──(DLQ)──► [ Invalid Payload Queue ]
-        │
-        │ (Consume & Validate)
-        ▼
- [ Tracker Service ]
-        ├───► [ MongoDB ] (Time-series data & Device State)
-        └───► [ Socket.IO Server ] ──► [ Flutter Client (Web/Mobile) ]
+[ Flutter Client ] ── HTTP / Socket.IO ──► [ API Service :3000 ]
+                                            │       ▲       │
+                          user/chat APIs ───┤       │       ├── fleet APIs
+                                            ▼       │       ▼
+                                    [ User :3002 ]  │ [ Tracker :3001 ]
+                                            │       │       │
+                                            └───┬───┘       │
+                                                ▼           ▼
+                                           [ MongoDB ]   [ Redis ]
+[ API ] ── chat HTTP requests ──► [ Chat Service :3100 ]
+[ Flutter ] ── chat Socket.IO ──► [ API ] ── save message ──► [ Chat Service ]
+[ Tracker ] ── internal Socket.IO ──► [ API ]
+
+[ Simulator ] ── telemetry ──► [ RabbitMQ ] ── telemetry ──► [ Tracker ]
+[ Simulator ] ◄── command ──── [ RabbitMQ ] ◄── command ───── [ Tracker ]
+[ Simulator ] ◄──── device list (HTTP, every minute) ───────── [ Tracker ]
 ```
 
 ### Architectural Principles
 - **Decoupled Producers**: The simulator operates independently of storage and client layers, publishing strictly to the message broker.
-- **Tracker owns telemetry writes**: The tracker consumes telemetry and stores its history, latest device state, geofences, geofence state, and events. The device creation API also creates an initial device record before asking the simulator to start that device.
+- **Tracker owns device and telemetry writes**: Tracker consumes telemetry, updates device state, and stores history and geofence transitions. User owns user-facing geofence configuration and authorization.
+- **API owns client sockets**: Tracker connects to the API service and publishes telemetry and geofence events. Flutter keeps one authenticated Socket.IO connection per signed-in session and routes telemetry, geofence, and chat events into feature-specific streams. The API authenticates Flutter sockets through User and relays events only to clients with device access.
+- **API owns chat sockets and broadcasts**: The API authenticates client sockets, checks chat membership through Chat Service, asks Chat Service to save socket messages, then broadcasts saved messages to that chat room. Chat Service owns chat data and message persistence, not client sockets.
+- **Redis responsibilities**: API Redis stores short-lived access lookups and shares Socket.IO rooms between API instances. Simulator Redis keeps a short-lived Tracker device snapshot. Tracker also uses Redis for its device-list cache.
+- **Simulator device synchronization**: The simulator fetches device IDs and IMEIs from Tracker's authenticated internal endpoint every minute. Tracker owns device records; the simulator only maintains runtime simulation state and configured routes.
 - **Data Validation**: Strict runtime schema validation using Zod before data persistence or event evaluation.
 
 ---
@@ -45,6 +56,8 @@ Monorepo architecture managed with standard package tooling:
 ```text
 .
 ├── apps/
+│   ├── api/              # HTTP gateway and client Socket.IO server
+│   ├── user-service/     # Authentication, account, role, and geofence endpoints
 │   ├── simulator/
 │   │   └── src/
 │   │       ├── index.js
@@ -72,22 +85,23 @@ Monorepo architecture managed with standard package tooling:
 │   └── client/           # Flutter application (Web & Mobile)
 ├── packages/
 │   └── shared/
-│       └── src/telemetry.js
+│       └── src/{telemetry,auth-token}.js
 ├── docker-compose.yml    # Infrastructure orchestration (RabbitMQ, MongoDB, Backends)
 └── README.md
 ```
 
-The tracker uses controllers, models, and routes, with services
-handling application/data operations. The simulator follows the same separation
-for device state and orchestration. Neither backend has a views layer: the
-tracker serves JSON and Socket.IO, while the simulator publishes telemetry.
+The User service owns authentication, account, role, and geofence endpoints.
+The API gateway asks it for authorization and device access before proxying
+requests to Tracker and when authenticating client sockets. Tracker manages
+device and telemetry data without user or role middleware and publishes updates
+to the API service over its internal Socket.IO connection.
 
 ---
 
 ## Tech Stack
 
-- **Backend**: Node.js 24 (ES Modules), Express, Socket.IO 4, `amqplib`, Zod, Mongoose.
-- **Database & Messaging**: MongoDB 7.0 and RabbitMQ (AMQP).
+- **Backend**: Node.js 24 (ES Modules), Express, Socket.IO 4, `amqplib`, `node-schedule`, Zod, Mongoose.
+- **Database, Cache & Messaging**: MongoDB 7.0, Redis 7, and RabbitMQ (AMQP).
 - **Client**: Flutter (Web & Mobile), `google_maps_flutter`, `socket_io_client`, `dio`.
 - **Infrastructure**: Docker & Docker Compose.
 
@@ -182,6 +196,10 @@ Copy-Item apps\simulator\.env.example apps\simulator\.env
 Copy-Item apps\tracker-service\.env.example apps\tracker-service\.env
 ```
 
+`TRACKER_API_SOCKET_TOKEN` can be set to a separate private service token in
+`apps\tracker-service\.env`; when empty, the API and Tracker reuse
+`SIMULATOR_SERVICE_TOKEN` for their internal Socket.IO connection.
+
 These `.env` examples use Compose service names (`rabbitmq` and `mongodb`) and
 are intended for containers. For local Node.js development, add the optional
 host-specific overrides:
@@ -195,6 +213,13 @@ Set `JWT_SECRET` in the tracker environment to a private random value of at
 least 32 bytes. For example, generate one with
 `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"`.
 Do not use the example placeholder in a deployed environment.
+
+Set `SIMULATOR_SERVICE_TOKEN` to a separate private random value of at least
+32 characters, using the same value in the tracker and simulator environment
+files (including `.env.local` overrides when used). Tracker uses it to protect
+the internal device-list endpoint that the simulator polls once per minute.
+Generate it with the same random-byte command shown above, but use a different
+value from `JWT_SECRET`.
 
 To grant a new account access to existing devices, configure
 `DEVICE_INVITES` as a JSON object mapping private, one-time codes to device
@@ -214,7 +239,11 @@ The five demo vehicle IDs are `TRK-0001` through `TRK-0005`; use all five IDs
 in the invitation's array if the account should see the complete demo fleet.
 
 The local `dev` and migration scripts load `.env.local` after `.env`, so its
-`localhost` URLs override the Compose hostnames. This local Compose setup uses
+`localhost` URLs override the Compose hostnames. Redis-backed caches are
+best-effort: Tracker reads device lists from MongoDB and Simulator syncs
+directly from Tracker when Redis is unavailable. The API falls back to local
+Socket.IO rooms and uncached User Service checks if Redis is unavailable.
+This local Compose setup uses
 RabbitMQ's `guest` / `guest` account and disables its loopback-only restriction
 so containers can connect.
 This is for isolated local development only; do not expose this broker outside
@@ -222,7 +251,14 @@ your development machine or network.
 
 ### Running backend and infrastructure with Docker Compose
 
-Compose starts MongoDB, RabbitMQ, the tracker service, and the simulator. The Flutter client is run separately. Copy the service environment files first, then start the stack:
+Compose starts MongoDB, RabbitMQ, Redis, the API gateway, tracker service, the
+internal chat service, and simulator. The gateway is exposed on port 3000 and
+hosts client Socket.IO connections while forwarding HTTP requests to backend
+services. Tracker is not published directly to the host. Chat reuses the tracker
+environment file so both services verify the same JWT secret; simulator polls
+Tracker over the internal Docker network every minute. Chat is reachable by Tracker at
+`http://chat:3100` and is not published directly to the host. The Flutter client
+is run separately. Copy the service environment files first, then start the stack:
 
 ```bash
 docker compose up --build -d
@@ -240,18 +276,20 @@ If the stack was already running, recreate the containers so the guest access
 configuration and application URLs take effect:
 
 ```bash
-docker compose up --build -d --force-recreate rabbitmq tracker-service simulator
+docker compose up --build -d --force-recreate rabbitmq chat tracker-service api simulator
 ```
 
 The broker health check verifies that the configured account can authenticate
 before the simulator or tracker starts. The tracker also waits for MongoDB to
-be healthy.
+be healthy. Redis is required by Compose startup for the API socket adapter and
+Simulator cache; Tracker can still serve device lists from MongoDB if its Redis
+cache disconnects. Tracker device-list cache entries expire after two seconds.
 
 Verify service status and follow the backend logs:
 
 ```bash
 docker compose ps
-docker compose logs -f simulator tracker-service
+docker compose logs -f api tracker-service simulator chat
 ```
 
 The simulator log should report a RabbitMQ connection and telemetry publishing; the tracker log should report MongoDB and RabbitMQ connections and saved telemetry.
@@ -267,10 +305,10 @@ docker compose exec mongodb mongosh fleet --quiet --eval "db.telemetries.countDo
 
 ## Running the Backend Locally
 
-Start the database and message broker:
+Start the databases and message broker:
 
 ```bash
-docker compose up -d mongodb rabbitmq
+docker compose up -d mongodb rabbitmq redis
 ```
 
 Install workspace dependencies, then run each process in a separate terminal:
@@ -278,11 +316,16 @@ Install workspace dependencies, then run each process in a separate terminal:
 ```bash
 npm install
 npm run dev --workspace=@fleet/tracker-service
+npm run dev --workspace=@fleet/api
 npm run dev --workspace=@fleet/simulator
 ```
 
-For local development, set the service URLs in each `.env` file to use
-`localhost` rather than the Compose service names.
+For local development, set `PORT=3001` in the tracker `.env.local`. Set the
+same `SIMULATOR_SERVICE_TOKEN` in both the tracker and simulator `.env.local`
+files. The API gateway defaults to `http://localhost:3001` for its tracker
+upstream, and the simulator defaults to the same Tracker URL. Keep the
+tracker's other service URLs set to `localhost` rather than Compose service
+names.
 
 ---
 
@@ -300,9 +343,9 @@ For local development, set the service URLs in each `.env` file to use
 
 3. Run on the desired target platform:
 
-   The client is not a Compose service. Configure tracker URLs for the device running Flutter. Defaults are `http://127.0.0.1:3000` for web and most targets, and `http://10.0.2.2:3000` on an Android emulator. For a physical phone, use the host computer's reachable LAN address. The tracker must allow the web app origin through `API_CORS_ORIGIN`.
+   The client is not a Compose service. HTTP and Socket.IO both use the API gateway on port 3000. Defaults use `127.0.0.1` for web and most targets and `10.0.2.2` on an Android emulator. For a physical phone, use the host computer's reachable LAN address. Tracker must allow the web app origin through `API_CORS_ORIGIN` and `SOCKET_CORS_ORIGIN`.
 
-   Google Maps requires a valid API key configured for each target (web, Android, and iOS). The web runner currently includes a literal key in `apps/client/web/index.html`; replace/configure it for your environment. The Android manifest also requires its own key. Do not commit production keys.
+   The Google Maps view and JavaScript API loader are disabled on web for now. Android and iOS still require their platform-specific Maps API keys. Do not commit production keys.
 
    - **Web**:
      ```bash
@@ -326,16 +369,29 @@ For local development, set the service URLs in each `.env` file to use
 | `GET` | `/health` | Readiness status for MongoDB and RabbitMQ connectivity |
 | `POST` | `/api/auth/signup` | Create an account; optional JSON `invitationCode` grants access to configured devices |
 | `POST` | `/api/auth/login` | Exchange email/password for a JWT access token |
+| `GET` | `/api/chat/participants?query=` | Search other users by email prefix |
+| `POST` | `/api/chats` | Create or retrieve a direct chat through the chat service (`participantId`) |
+| `GET` | `/api/chats/:chatId/messages` | Read paginated chat history through the chat service (`page`, `limit`) |
+| `POST` | `/api/chats/:chatId/messages` | Send a message through the chat service (`content`) |
 | `GET` | `/api/devices` | Returns the signed-in user's devices and last positions |
+| `POST` | `/api/devices` | Creates a device (`deviceId`, `name`, `imei`, `lat`, `lng`) |
 | `POST` | `/api/devices/simulate` | Creates a device owned by the signed-in user and requests a simulator route |
-| `GET` | `/api/devices/:id/history` | Fetches history only for an owned device (query: `from`, `to`, `page`, `limit`) |
-| `GET` | `/api/devices/:id/history/days` | Lists history dates only for an owned device |
+| `GET` | `/api/devices/:id` | Reads an accessible device |
+| `PATCH`, `PUT` | `/api/devices/:id` | Updates an accessible device's `name` and/or `imei` |
+| `DELETE` | `/api/devices/:id` | Stops its simulator and removes the device from active listings |
+| `GET` | `/api/devices/:id/history` | Fetches history only for an accessible device (query: `from`, `to`, `page`, `limit`) |
+| `GET` | `/api/devices/:id/history/days` | Lists history dates only for an accessible device |
 | `GET` | `/api/geofences` | Lists the signed-in user's geofences |
 | `POST` | `/api/geofences` | Creates a circular or polygonal geofence for the signed-in user |
 | `GET` | `/api/geofence-events` | Retrieves alert history only for the signed-in user's devices |
 
 Geofence management also supports `GET /api/geofences/:id`, `PATCH /api/geofences/:id`, `DELETE /api/geofences/:id`, and `PUT /api/geofences/:id/devices` to replace assigned devices. Circle coordinates use `{ "center": { "lat": ..., "lng": ... }, "radiusMeters": ... }`; polygon vertices use `[longitude, latitude]` pairs.
-All `/api` endpoints except signup and login require an `Authorization: Bearer <token>` header. Socket.IO connections provide the same token in `auth.token`; live updates are emitted only to the owner of the updated device.
+All `/api` endpoints except signup and login require an `Authorization: Bearer <token>` header. The API gateway validates access with User Service before forwarding protected requests, then applies device access filtering before forwarding Tracker requests. The socket handshake provides the same token in `auth.token`; the API relays telemetry only to administrators and clients with device access, and relays saved chat messages only to members who joined that chat room.
+
+Device deletion is soft-deletion: Tracker waits for the simulator to confirm
+the stop command, excludes the device from active listings, and ignores
+subsequent telemetry for that deleted device so queued simulator messages do
+not recreate it.
 
 Invalid JSON and schema-invalid telemetry is preserved in the durable
 `telemetry_dead_letter_queue`. The original queue message is acknowledged only

@@ -1,7 +1,12 @@
 import { deviceConfigs } from '../config/simulator.config.js';
 import { createSimulatedDevice } from '../models/device.model.js';
 import { fetchRoadRoute } from '../services/route.service.js';
-import { registerInitialDevices, startSimulationManager } from '../services/simulation.manager.js';
+import {
+    registerInitialDevices,
+    startSimulationManager
+} from '../services/simulation.manager.js';
+import { startDeviceSyncScheduler } from '../services/device-sync.service.js';
+import { connectRedis } from '../config/redis.js';
 import { SimulatorError, handleSimulatorError } from '../utils/simulator-error-handler.js';
 
 function validateDeviceConfig(config) {
@@ -34,6 +39,11 @@ function validateDeviceConfig(config) {
 
 export async function startSimulator() {
     try {
+        try {
+            await connectRedis();
+        } catch (error) {
+            console.error('Simulator Redis unavailable; device sync will use Tracker directly.', error);
+        }
         console.log('Fetching real road routes from OSRM...');
         if (!Array.isArray(deviceConfigs) || deviceConfigs.length === 0) {
             throw new SimulatorError('No simulator devices are configured.', {
@@ -109,6 +119,16 @@ export async function startSimulator() {
             throw new SimulatorError('The simulator manager could not start or connect to RabbitMQ.', {
                 stage: 'simulation_manager',
                 operation: 'startSimulationManager',
+                cause: error,
+            });
+        }
+
+        try {
+            await startDeviceSyncScheduler();
+        } catch (error) {
+            throw new SimulatorError('Could not start periodic Tracker device synchronization.', {
+                stage: 'device_synchronization',
+                operation: 'startDeviceSyncScheduler',
                 cause: error,
             });
         }

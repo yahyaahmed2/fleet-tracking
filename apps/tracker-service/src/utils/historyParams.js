@@ -1,4 +1,10 @@
-import { MAX_RANGE_MS, DEFAULT_PAGE, DEFAULT_LIMIT, MAX_LIMIT } from "./historyParams.constants.js";
+import {
+    DEFAULT_LIMIT,
+    DEFAULT_PAGE,
+    HISTORY_RETENTION_MS,
+    MAX_LIMIT,
+    MAX_RANGE_MS
+} from "./historyParams.constants.js";
 
 function parseInteger(value, fallback) {
     if (value === undefined) {
@@ -11,7 +17,7 @@ function parseInteger(value, fallback) {
     return Number.isSafeInteger(parsed) ? parsed : undefined;
 }
 
-export function parseHistoryParams(query) {
+export function parseHistoryParams(query, now = new Date()) {
     if (typeof query.from !== "string" || typeof query.to !== "string") {
         return undefined;
     }
@@ -24,6 +30,7 @@ export function parseHistoryParams(query) {
         Number.isNaN(to.getTime()) ||
         to < from ||
         to.getTime() - from.getTime() > MAX_RANGE_MS ||
+        from.getTime() < now.getTime() - HISTORY_RETENTION_MS ||
         page === undefined ||
         page < 1 ||
         limit === undefined ||

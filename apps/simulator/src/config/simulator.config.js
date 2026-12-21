@@ -1,5 +1,8 @@
 export const RABBITMQ_URL = process.env.RABBITMQ_URL ?? 'amqp://localhost:5672';
+export const TRACKER_SERVICE_URL = process.env.TRACKER_SERVICE_URL ?? 'http://localhost:3001';
+export const SIMULATOR_SERVICE_TOKEN = process.env.SIMULATOR_SERVICE_TOKEN;
 export const QUEUE_NAME = 'telemetry_queue';
+export const DEVICE_SYNC_SCHEDULE = '*/1 * * * *';
 export const deviceConfigs = [
     { id: 'TRK-0001', imei: '356938035643809', start: { lat: 30.0444, lng: 31.2357 }, end: { lat: 30.0750, lng: 31.2620 }, speed: 40, battery: 92 },
     { id: 'TRK-0002', imei: '356938035643810', start: { lat: 30.0281, lng: 31.2245 }, end: { lat: 30.0150, lng: 31.2100 }, speed: 45, battery: 88 },

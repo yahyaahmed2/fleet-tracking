@@ -1,7 +1,7 @@
 import { TelemetrySchema } from "@fleet/shared";
 import { evaluateGeofences } from "../../services/geofence-monitor.service.js";
 import { isDuplicateMessageError, saveTelemetry } from "../../services/telemetry.service.js";
-import { broadcastGeofenceAlert, broadcastTelemetryUpdate } from "../../sockets/socketServer.js";
+import { broadcastGeofenceAlert, broadcastTelemetryUpdate } from "../../sockets/apiSocketClient.js";
 import { sendToDeadLetterQueue } from "./publisher.js";
 
 export function createTelemetryMessageHandler(channel, dependencies = {}) {
@@ -42,7 +42,11 @@ export function createTelemetryMessageHandler(channel, dependencies = {}) {
                 return;
             }
             telemetry = validationResult.data;
-            await persistTelemetry(telemetry);
+            const result = await persistTelemetry(telemetry);
+            if (result?.deleted) {
+                channel.ack(msg);
+                return;
+            }
             await processGeofences();
             await broadcastUpdate(telemetry);
             channel.ack(msg);
